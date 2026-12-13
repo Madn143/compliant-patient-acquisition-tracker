@@ -1,0 +1,106 @@
+:root {
+  color: #152b3b;
+  background: #f3f7f7;
+  font-family: Arial, sans-serif;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+a {
+  color: #087e75;
+}
+.demoBanner {
+  background: #152b3b;
+  color: white;
+  padding: 8px 16px;
+  text-align: center;
+}
+.shellHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 24px;
+  background: white;
+  border-bottom: 1px solid #d7e2e5;
+}
+.shellHeader nav {
+  display: flex;
+  gap: 16px;
+}
+.brand {
+  color: #152b3b;
+  font-weight: 700;
+  text-decoration: none;
+}
+main {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 24px;
+}
+.card {
+  background: white;
+  border: 1px solid #d7e2e5;
+  border-radius: 10px;
+  padding: 16px;
+  margin: 12px 0;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+.tableWrap {
+  overflow-x: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  background: white;
+}
+th,
+td {
+  text-align: left;
+  border-bottom: 1px solid #d7e2e5;
+  padding: 10px;
+}
+form {
+  display: grid;
+  gap: 12px;
+  max-width: 560px;
+}
+label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+}
+input,
+select,
+textarea {
+  border: 1px solid #aebdc3;
+  border-radius: 6px;
+  padding: 9px;
+  font: inherit;
+}
+button {
+  width: fit-content;
+  border: 0;
+  border-radius: 6px;
+  background: #087e75;
+  color: white;
+  padding: 10px 14px;
+  cursor: pointer;
+}
+button:disabled {
+  background: #91aaa7;
+  cursor: not-allowed;
+}
+.error {
+  color: #a83232;
+}
+.muted {
+  color: #607487;
+}

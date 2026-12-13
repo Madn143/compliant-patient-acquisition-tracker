@@ -1,0 +1,27 @@
+{
+  "name": "@cpat/mobile",
+  "version": "1.0.0",
+  "private": true,
+  "main": "expo-router/entry",
+  "scripts": {
+    "start": "expo start",
+    "lint": "tsc --noEmit",
+    "lint:eslint": "eslint app src --ext .ts,.tsx"
+  },
+  "dependencies": {
+    "@cpat/api-client": "1.0.0",
+    "expo": "~58.0.0",
+    "expo-constants": "~58.0.16",
+    "expo-linking": "~58.0.17",
+    "expo-router": "~58.0.35",
+    "react": "19.3.0",
+    "react-native": "0.88.0",
+    "react-native-gesture-handler": "~3.3.0",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-screens": "~4.31.0"
+  },
+  "devDependencies": {
+    "@types/react": "~19.2.0",
+    "typescript": "~5.7.2"
+  }
+}

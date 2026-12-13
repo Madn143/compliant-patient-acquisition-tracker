@@ -1,0 +1,11 @@
+{
+  "expo": {
+    "name": "Compliant Patient Acquisition Tracker",
+    "slug": "compliant-patient-acquisition-tracker",
+    "scheme": "cpat",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "plugins": ["expo-router"]
+  }
+}

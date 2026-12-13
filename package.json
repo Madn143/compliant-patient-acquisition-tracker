@@ -1,0 +1,25 @@
+{
+  "name": "compliant-patient-acquisition-tracker",
+  "private": true,
+  "workspaces": [
+    "apps/api",
+    "apps/web",
+    "apps/mobile",
+    "packages/shared",
+    "packages/api-client"
+  ],
+  "scripts": {
+    "build:packages": "npm run build -w @cpat/shared && npm run build -w @cpat/api-client",
+    "dev:api": "npm run dev -w @cpat/api",
+    "dev:app": "npm run start -w @cpat/mobile",
+    "test:api": "npm run test -w @cpat/api",
+    "lint": "npm run lint --workspaces --if-present",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@typescript-eslint/eslint-plugin": "^8.18.1",
+    "@typescript-eslint/parser": "^8.18.1",
+    "eslint": "^8.57.1",
+    "prettier": "^3.4.2"
+  }
+}

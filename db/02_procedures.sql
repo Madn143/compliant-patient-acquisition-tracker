@@ -32,7 +32,7 @@ BEGIN
     BEGIN CATCH IF XACT_STATE()<>0 ROLLBACK; THROW; END CATCH
 END;
 GO
--- Saves one content rule result and records the checklist edit atomically.
+-- Saves one content [rule] result and records the checklist edit atomically.
 CREATE OR ALTER PROCEDURE dbo.sp_SaveComplianceCheck @content_id INT,@rule NVARCHAR(200),@passed BIT
 AS
 BEGIN
@@ -40,8 +40,8 @@ BEGIN
     BEGIN TRY
         BEGIN TRANSACTION;
         IF NOT EXISTS(SELECT 1 FROM dbo.Content WHERE id=@content_id) BEGIN ;THROW 51006,'Content was not found.',1; END;
-        UPDATE dbo.ComplianceChecks SET passed=@passed,checked_at=SYSUTCDATETIME() WHERE content_id=@content_id AND rule=@rule;
-        IF @@ROWCOUNT=0 INSERT dbo.ComplianceChecks(content_id,rule,passed) VALUES(@content_id,@rule,@passed);
+        UPDATE dbo.ComplianceChecks SET passed=@passed,checked_at=SYSUTCDATETIME() WHERE content_id=@content_id AND [rule]=@rule;
+        IF @@ROWCOUNT=0 INSERT dbo.ComplianceChecks(content_id,[rule],passed) VALUES(@content_id,@rule,@passed);
         INSERT dbo.AuditLog(table_name,action,record_id,details) VALUES(N'ComplianceChecks',N'UPSERT',CONCAT(@content_id,N':',@rule),CONCAT(N'passed=',@passed));
         COMMIT;
     END TRY
@@ -84,8 +84,8 @@ BEGIN
             SELECT 1 FROM (VALUES
                 (N'No guaranteed results'),(N'No patient data in ads'),(N'Consent before contact'),(N'No pay-per-referral'),
                 (N'No misleading testimonials'),(N'Doctor-reviewed'),(N'Disclaimer present'),(N'No cold messaging without permission')
-            ) AS required(rule)
-            WHERE NOT EXISTS (SELECT 1 FROM dbo.ComplianceChecks c WHERE c.content_id=@content_id AND c.rule=required.rule AND c.passed=1)
+            ) AS required([rule])
+            WHERE NOT EXISTS (SELECT 1 FROM dbo.ComplianceChecks c WHERE c.content_id=@content_id AND c.[rule]=required.[rule] AND c.passed=1)
         ) BEGIN ;THROW 51009, 'Publication blocked: one or more required compliance checks are missing.', 1; END;
         UPDATE dbo.Content SET status=N'Published', publish_date=CONVERT(date,SYSUTCDATETIME()) WHERE id=@content_id;
         INSERT dbo.AuditLog(table_name,action,record_id,details) VALUES(N'Content',N'PUBLISH',CONVERT(NVARCHAR(100),@content_id),N'Content passed compliance checks.');
@@ -163,7 +163,7 @@ BEGIN
         BEGIN TRANSACTION;
         IF NOT EXISTS (SELECT 1 FROM dbo.Content WHERE id=@content_id)
         BEGIN ;THROW 51002, 'Content was not found.', 1; END;
-        SELECT id,content_id,rule,passed,checked_at
+        SELECT id,content_id,[rule],passed,checked_at
         FROM dbo.ComplianceChecks
         WHERE content_id=@content_id
         ORDER BY id;

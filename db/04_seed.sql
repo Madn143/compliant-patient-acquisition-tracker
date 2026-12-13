@@ -1,7 +1,7 @@
 USE PatientAcquisition;
 GO
 SET NOCOUNT ON;
-DECLARE @rules TABLE(rule NVARCHAR(200) PRIMARY KEY);
+DECLARE @rules TABLE([rule] NVARCHAR(200) PRIMARY KEY);
 INSERT @rules VALUES
 (N'No guaranteed results'),(N'No patient data in ads'),(N'Consent before contact'),(N'No pay-per-referral'),
 (N'No misleading testimonials'),(N'Doctor-reviewed'),(N'Disclaimer present'),(N'No cold messaging without permission');
@@ -19,8 +19,8 @@ BEGIN
     (N'Healthy Habits Carousel',N'Post',N'Dr. Demo D',N'Published','2026-01-24',25.00),
     (N'Care Options Overview',N'Article',N'Dr. Demo A',N'Draft',NULL,100.00),
     (N'Community Health Session',N'Webinar',N'Dr. Demo B',N'Draft',NULL,220.00);
-    INSERT dbo.ComplianceChecks(content_id,rule,passed)
-    SELECT c.id,r.rule,CASE WHEN c.id=9 AND r.rule=N'Doctor-reviewed' THEN 0 ELSE 1 END
+    INSERT dbo.ComplianceChecks(content_id,[rule],passed)
+    SELECT c.id,r.[rule],CASE WHEN c.id=9 AND r.[rule]=N'Doctor-reviewed' THEN 0 ELSE 1 END
     FROM dbo.Content c CROSS JOIN @rules r;
 END;
 

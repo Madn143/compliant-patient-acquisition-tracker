@@ -44,10 +44,10 @@ CREATE INDEX IX_Bookings_lead_id ON dbo.Bookings(lead_id);
 CREATE TABLE dbo.ComplianceChecks (
     id INT IDENTITY(1,1) PRIMARY KEY,
     content_id INT NOT NULL REFERENCES dbo.Content(id),
-    rule NVARCHAR(200) NOT NULL,
+    [rule] NVARCHAR(200) NOT NULL,
     passed BIT NOT NULL,
     checked_at DATETIME2(0) NOT NULL CONSTRAINT DF_ComplianceChecks_date DEFAULT SYSUTCDATETIME(),
-    CONSTRAINT UQ_ComplianceChecks_content_rule UNIQUE(content_id, rule)
+    CONSTRAINT UQ_ComplianceChecks_content_rule UNIQUE(content_id, [rule])
 );
 
 CREATE TABLE dbo.AuditLog (

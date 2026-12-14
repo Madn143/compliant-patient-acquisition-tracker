@@ -26,6 +26,7 @@ npm run dev -w @cpat/web
 ```
 
 The web app is available at `http://localhost:3000`. Set `NEXT_PUBLIC_API_URL` to the API URL, normally `http://localhost:4000`.
+Set `NEXT_PUBLIC_SITE_URL` to the public site origin; it defaults to `http://localhost:3000`.
 
 ### Mobile
 
@@ -43,13 +44,20 @@ npm run build -w @cpat/api
 npm run lint
 npm run test:api
 npm run build -w @cpat/web
+npm run test:e2e -w @cpat/web
 ```
+
+The web end-to-end suite starts its own fictional API fixture and Next.js development server. Install the matching Playwright browser once with `npx playwright install chromium`.
+
+### Lighthouse (free local run)
+
+Start the web app and API as described above, then open a public page in Chrome or Chromium. Open Developer Tools, choose **Lighthouse**, select **Performance**, **Accessibility**, **Best Practices**, and **SEO**, then generate a mobile report (and repeat for desktop if useful). Aim for 90+ in each category; results vary with local hardware and API availability, and scores are targets rather than guarantees. No Lighthouse service or paid account is required.
 
 Phase 1 sets up SQL Server Developer edition, which is free for development and testing. Requirements: Docker Engine/Desktop with Compose v2. Copy the example environment file and set a strong local-only password:
 
 ```sh
 cp .env.example .env
-# Set MSSQL_SA_PASSWORD in .env to a strong local-only password.
+# Set MSSQL_SA_PASSWORD and DB_PASSWORD to the same strong local-only password.
 docker compose up -d sqlserver
 ```
 
@@ -103,7 +111,7 @@ Screenshots can be added here after running the app:
 
 - **Phase A:** `packages/shared` now contains domain types, Zod schemas, and constants. `packages/api-client` provides typed `fetch` functions through `createClient(baseUrl)`. The API imports shared contracts and the mobile app uses the API client workspace package.
 - **Phase B:** The mobile workspace is native-only. Expo web configuration, web scripts/dependencies, and `apps/mobile/Dockerfile` were removed.
-- **Phase C:** [apps/web](apps/web) uses Next.js App Router and TypeScript. Public pages list and render only published content with metadata. Admin pages cover the funnel dashboard, content create/edit, compliance/publish controls, bookings, lead capture with unchecked required consent, and audit rows. Plain CSS provides the interface and the API URL comes from `NEXT_PUBLIC_API_URL`.
+- **Phase C:** [apps/web](apps/web) uses Next.js App Router and TypeScript. Public pages list and render only published content with metadata. Admin pages cover the funnel dashboard, content create/edit, compliance/publish controls, bookings, lead capture with unchecked required consent, and audit rows. Tailwind CSS and shared UI primitives provide the interface.
 
 - Local development uses the SQL Server `sa` login for simplicity. Production must use a restricted account and managed secrets.
 - Consent is required for every stored lead. The database CHECK constraint enforces this even if a caller bypasses the API.
@@ -114,3 +122,12 @@ Screenshots can be added here after running the app:
 ## Limitations
 
 This is a prototype using fake data only and is **NOT approved for real patient data**. Real use would require security review, legal review, and a HIPAA-eligible host with a signed BAA, plus a broader privacy and compliance assessment.
+
+## Security
+
+- Use fictional data only; never enter real patient information.
+- Keep `.env` and other local secrets out of Git. Production must use a restricted SQL Server login, not `sa`.
+- Install Gitleaks and enable the local pre-commit scan with `git config core.hooksPath .githooks`.
+- Report vulnerabilities privately through [GitHub Security Advisories](https://github.com/Madn143/compliant-patient-acquisition-tracker/security/advisories/new); do not post secret values or exploit details in public issues.
+- If a secret leaks, rotate or revoke it first, then coordinate cleaning it from Git history; see [SECURITY.md](SECURITY.md).
+- If a secret leaks, revoke or rotate it first. Then remove it from the working tree and coordinate cleaning it from Git history; history cleanup does not invalidate a credential.

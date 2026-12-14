@@ -44,3 +44,14 @@ Business rules live in SQL Server, not only in the API:
 ## Current phase
 
 Week 1: db, api, shared packages, web. Mobile is OUT OF SCOPE until I say so.
+
+## Approved frontend stack (apps/web only; anything else needs my approval)
+- Styling: Tailwind CSS + shadcn/ui (Radix primitives), lucide-react icons, next-themes (light/dark), sonner (toasts), clsx + tailwind-merge
+- Data fetching: Next.js server components with fetch cache tags + revalidateTag for first load; TanStack Query (@tanstack/react-query) for client interactions, caching, prefetch/hydration and optimistic updates
+- Tables: @tanstack/react-table
+- Forms: react-hook-form + @hookform/resolvers + the shared zod schemas
+- Charts: recharts (through shadcn chart components)
+- Fonts: next/font (self-hosted, no external requests)
+- SEO: Next.js Metadata API, next/og, sitemap.ts, robots.ts, JSON-LD (no extra packages)
+- Testing/quality: Playwright (e2e smoke tests), @axe-core/playwright (accessibility), eslint-plugin-jsx-a11y
+Use the latest stable versions compatible with the installed Next.js; check peer dependencies before installing. No paid services, no remote images or tracking scripts, no analytics SDKs.

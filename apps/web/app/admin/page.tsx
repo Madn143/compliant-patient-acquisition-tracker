@@ -1,40 +1,100 @@
-import { getApiClient } from '../../lib/api';
+import { QueryClient, dehydrate, HydrationBoundary } from '@tanstack/react-query';
+import type { AnalyticsDays } from '@cpat/shared';
+import { AdminDashboard } from '../../components/admin-dashboard';
+import { createServerApiClient } from '../../lib/server-api';
+import { queryKeys } from '../../lib/query-keys';
 
-export const dynamic = 'force-dynamic';
+type SearchParams = { days?: string | string[] };
 
-export default async function DashboardPage() {
-  const rows = await getApiClient().getFunnel();
+function parseDays(value?: string | string[]): AnalyticsDays {
+  const requested = Array.isArray(value) ? value[0] : value;
+  if (requested === '7') return 7;
+  if (requested === '30') return 30;
+  return 90;
+}
+
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<SearchParams>;
+}) {
+  const { days: selectedDays } = await searchParams;
+  const days = parseDays(selectedDays);
+  const api = createServerApiClient();
+  const queryClient = new QueryClient();
+
+  const tasks: Array<{ name: string; run: () => Promise<unknown> }> = [
+    {
+      name: 'dashboard KPIs',
+      run: () =>
+        queryClient.fetchQuery({
+          queryKey: queryKeys.analytics.kpisFor(days),
+          queryFn: () => api.getAnalyticsKpis(days),
+        }),
+    },
+    {
+      name: 'dashboard time series',
+      run: () =>
+        queryClient.fetchQuery({
+          queryKey: queryKeys.analytics.timeSeriesFor(days),
+          queryFn: () => api.getTimeSeries(days),
+        }),
+    },
+    {
+      name: 'dashboard channels',
+      run: () =>
+        queryClient.fetchQuery({
+          queryKey: queryKeys.analytics.channelsFor(days),
+          queryFn: () => api.getChannelPerformance(days),
+        }),
+    },
+    {
+      name: 'dashboard scorecard',
+      run: () =>
+        queryClient.fetchQuery({
+          queryKey: queryKeys.analytics.scorecardFor(days),
+          queryFn: () => api.getContentScorecard(days),
+        }),
+    },
+    {
+      name: 'dashboard rule matrix',
+      run: () =>
+        queryClient.fetchQuery({
+          queryKey: queryKeys.analytics.ruleMatrixFor(days),
+          queryFn: () => api.getRuleMatrix(days),
+        }),
+    },
+    {
+      name: 'dashboard audit summary',
+      run: () =>
+        queryClient.fetchQuery({
+          queryKey: queryKeys.analytics.auditSummaryFor(days),
+          queryFn: () => api.getAuditSummary(days),
+        }),
+    },
+    {
+      name: 'dashboard content funnel',
+      run: () =>
+        queryClient.fetchQuery({
+          queryKey: queryKeys.analytics.funnel,
+          queryFn: () => api.getFunnel(),
+        }),
+    },
+  ];
+
+  await Promise.all(
+    tasks.map(async ({ name, run }) => {
+      try {
+        await run();
+      } catch (error) {
+        console.error(`Unable to prefetch ${name}.`, error);
+      }
+    }),
+  );
+
   return (
-    <section>
-      <h1>Dashboard</h1>
-      <div className="tableWrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Content</th>
-              <th>Visits</th>
-              <th>Signups</th>
-              <th>Bookings</th>
-              <th>Cost</th>
-              <th>Cost per booking</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.content_id}>
-                <td>{row.title}</td>
-                <td>{row.visits}</td>
-                <td>{row.signups}</td>
-                <td>{row.bookings}</td>
-                <td>${row.cost_spent.toFixed(2)}</td>
-                <td>
-                  {row.cost_per_booking === null ? '—' : `$${row.cost_per_booking.toFixed(2)}`}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
+    <HydrationBoundary state={dehydrate(queryClient)}>
+      <AdminDashboard days={days} />
+    </HydrationBoundary>
   );
 }

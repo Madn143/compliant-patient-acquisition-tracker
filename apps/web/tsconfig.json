@@ -13,12 +13,14 @@
     "isolatedModules": true,
     "jsx": "react-jsx",
     "incremental": true,
+    "baseUrl": ".",
     "plugins": [
       {
         "name": "next"
       }
     ],
     "paths": {
+      "@/*": ["./*"],
       "@cpat/shared": ["../../packages/shared/src/index.ts"],
       "@cpat/api-client": ["../../packages/api-client/src/index.ts"]
     }

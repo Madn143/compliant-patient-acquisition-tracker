@@ -22,12 +22,22 @@ export type ProcedureName =
   | 'dbo.sp_UpdateContent'
   | 'dbo.sp_PublishContent'
   | 'dbo.sp_GetContentCompliance'
+  | 'dbo.sp_GetContentBySlug'
+  | 'dbo.sp_ListPublishedSlugs'
   | 'dbo.sp_SaveComplianceCheck'
   | 'dbo.sp_LogVisit'
   | 'dbo.sp_CaptureLead'
+  | 'dbo.sp_ListLeads'
   | 'dbo.sp_RecordBooking'
+  | 'dbo.sp_ListBookings'
   | 'dbo.sp_GetContentFunnel'
-  | 'dbo.sp_GetAuditLog';
+  | 'dbo.sp_GetAuditLog'
+  | 'dbo.sp_GetDashboardKpis'
+  | 'dbo.sp_GetTimeSeries'
+  | 'dbo.sp_GetChannelPerformance'
+  | 'dbo.sp_GetContentScorecard'
+  | 'dbo.sp_GetRuleMatrix'
+  | 'dbo.sp_GetAuditSummary';
 
 export const executeProcedure = async <T = Record<string, unknown>>(
   procedureName: ProcedureName,

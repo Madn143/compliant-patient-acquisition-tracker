@@ -8,10 +8,27 @@ CREATE TABLE dbo.Content (
     title NVARCHAR(200) NOT NULL,
     type NVARCHAR(20) NOT NULL CHECK (type IN (N'Article', N'Webinar', N'Post')),
     author_doctor NVARCHAR(160) NOT NULL,
+    slug NVARCHAR(200) NOT NULL CONSTRAINT DF_Content_slug DEFAULT (LOWER(CONVERT(NVARCHAR(36),NEWID()))),
+    summary NVARCHAR(500) NOT NULL CONSTRAINT DF_Content_summary DEFAULT N'',
+    body NVARCHAR(MAX) NOT NULL CONSTRAINT DF_Content_body DEFAULT N'',
+    category NVARCHAR(80) NOT NULL CONSTRAINT DF_Content_category DEFAULT N'General Health',
+    tags NVARCHAR(500) NOT NULL CONSTRAINT DF_Content_tags DEFAULT N'',
+    reading_minutes SMALLINT NOT NULL CONSTRAINT DF_Content_reading_minutes DEFAULT 1 CHECK (reading_minutes > 0),
+    reviewed_by NVARCHAR(160) NOT NULL CONSTRAINT DF_Content_reviewed_by DEFAULT N'Dr. A. Demo',
+    last_reviewed DATE NULL,
+    disclaimer_included BIT NOT NULL CONSTRAINT DF_Content_disclaimer DEFAULT 0,
     status NVARCHAR(20) NOT NULL CONSTRAINT DF_Content_status DEFAULT N'Draft' CHECK (status IN (N'Draft', N'Published')),
     publish_date DATE NULL,
     cost_spent DECIMAL(12,2) NOT NULL CONSTRAINT DF_Content_cost DEFAULT 0 CHECK (cost_spent >= 0),
-    created_at DATETIME2(0) NOT NULL CONSTRAINT DF_Content_created DEFAULT SYSUTCDATETIME()
+    created_at DATETIME2(0) NOT NULL CONSTRAINT DF_Content_created DEFAULT SYSUTCDATETIME(),
+    CONSTRAINT UQ_Content_slug UNIQUE(slug),
+    CONSTRAINT CK_Content_slug_url_safe CHECK (
+        slug <> N''
+        AND slug COLLATE Latin1_General_100_BIN2 = LOWER(slug) COLLATE Latin1_General_100_BIN2
+        AND slug COLLATE Latin1_General_100_BIN2 NOT LIKE N'%[^a-z0-9-]%'
+        AND LEFT(slug,1) <> N'-'
+        AND RIGHT(slug,1) <> N'-'
+    )
 );
 
 CREATE TABLE dbo.Visitors (

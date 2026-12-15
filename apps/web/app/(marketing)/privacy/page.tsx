@@ -1,11 +1,15 @@
 import type { Metadata } from 'next';
+import { connection } from 'next/server';
 import { publicPageMetadata } from '../../../lib/page-metadata';
 
-export const metadata: Metadata = publicPageMetadata(
-  'Demo privacy policy',
-  'A plain-language explanation of fictional data and consent in this software prototype.',
-  '/privacy',
-);
+export async function generateMetadata(): Promise<Metadata> {
+  await connection();
+  return publicPageMetadata(
+    'Demo privacy policy',
+    'A plain-language explanation of fictional data and consent in this software prototype.',
+    '/privacy',
+  );
+}
 
 export default function PrivacyPage() {
   return (

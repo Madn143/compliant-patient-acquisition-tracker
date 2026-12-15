@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { connection } from 'next/server';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArticleBody, ArticleTableOfContents } from '../../../../components/article-body';
@@ -7,7 +8,9 @@ import { LeadForm } from '../../../../components/lead-form';
 import { PublicContentCard } from '../../../../components/public-content-card';
 import { VisitLogger } from '../../../../components/visit-logger';
 import { Badge } from '../../../../components/ui';
-import { createServerApiClient } from '../../../../lib/server-api';
+import type { Content } from '@cpat/shared';
+import { DatabaseWakingState } from '../../../../components/database-waking-state';
+import { ApiWakingError } from '../../../../lib/server-api';
 import {
   absoluteUrl,
   getPublishedContent,
@@ -15,16 +18,9 @@ import {
   SITE_NAME,
 } from '../../../../lib/public-content';
 
-export const revalidate = 300;
-export const dynamic = 'force-static';
 export const dynamicParams = true;
 
 type PageProps = { params: Promise<{ slug: string }> };
-
-export async function generateStaticParams() {
-  const slugs = await createServerApiClient().listPublishedSlugs();
-  return slugs.map((slug) => ({ slug }));
-}
 
 async function getPageContent(slug: string) {
   const content = await getPublishedContentBySlug(slug);
@@ -33,8 +29,15 @@ async function getPageContent(slug: string) {
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  await connection();
   const { slug } = await params;
-  const content = await getPublishedContentBySlug(slug);
+  let content;
+  try {
+    content = await getPublishedContentBySlug(slug);
+  } catch (error) {
+    if (error instanceof ApiWakingError) return { robots: { index: false, follow: false } };
+    throw error;
+  }
   if (!content) notFound();
 
   const url = absoluteUrl(`/content/${content.slug}`);
@@ -62,11 +65,19 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 }
 
 export default async function PublicContentDetail({ params }: PageProps) {
+  await connection();
   const { slug } = await params;
-  const content = await getPageContent(slug);
-  const related = (await getPublishedContent())
+  let content: Content;
+  let related: Content[];
+  try {
+    content = await getPageContent(slug);
+    related = (await getPublishedContent())
     .filter((item) => item.id !== content.id && item.category === content.category)
     .slice(0, 3);
+  } catch (error) {
+    if (error instanceof ApiWakingError) return <DatabaseWakingState />;
+    throw error;
+  }
   const articleUrl = absoluteUrl(`/content/${content.slug}`);
   const structuredData = [
     {

@@ -48,8 +48,8 @@ export function LeadForm({ contentId }: { contentId: number }) {
   return (
     <form className="max-w-none" onSubmit={handleSubmit}>
       <p className="text-sm leading-6 text-muted-foreground">
-        Demonstration only. Use a fictional name and an <code>@example.com</code> address; never
-        submit real patient information.
+        Demo data only, do not enter real information. Use a fictional name and an{' '}
+        <code>@example.com</code> address.
       </p>
       <label htmlFor="lead-name">
         Fictional name

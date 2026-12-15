@@ -10,6 +10,8 @@ import {
   type Lead,
 } from '@cpat/shared';
 import { useContentList, useCreateLead, useLeads } from '../../../lib/query-hooks';
+import { useAuthSession } from '../../../components/auth-provider';
+import { WriteAccessHint } from '../../../components/write-access-hint';
 import {
   Badge,
   Button,
@@ -53,6 +55,8 @@ function dateLabel(value: string | undefined) {
 }
 
 export default function LeadPage() {
+  const { role } = useAuthSession();
+  const isAdmin = role === 'admin';
   const contentQuery = useContentList();
   const leadsQuery = useLeads();
   const createMutation = useCreateLead();
@@ -88,6 +92,9 @@ export default function LeadPage() {
           <p className="mt-1 text-sm text-muted-foreground">
             The API independently rejects a lead record if consent is not provided.
           </p>
+          <p className="mt-1 text-sm font-medium text-warning">
+            Demo data only, do not enter real information.
+          </p>
           {contentQuery.isPending ? (
             <div className="mt-4 space-y-3" role="status" aria-label="Loading content choices">
               <Skeleton className="h-10 w-full max-w-md" />
@@ -107,6 +114,7 @@ export default function LeadPage() {
             </div>
           ) : (
             <form className="mt-5 max-w-2xl" noValidate onSubmit={form.handleSubmit(submitLead)}>
+              <fieldset disabled={!isAdmin} title={!isAdmin ? 'Read-only demo: admin access is required to make changes.' : undefined}>
               <label className="text-sm" htmlFor="lead-content-select">
                 Published content
                 <Controller
@@ -160,13 +168,16 @@ export default function LeadPage() {
                   The API rejected this lead: {createMutation.error.message}
                 </p>
               ) : null}
-              <Button
-                className="w-full sm:w-auto"
-                disabled={createMutation.isPending}
-                type="submit"
-              >
-                {createMutation.isPending ? 'Saving…' : 'Save lead'}
-              </Button>
+              <WriteAccessHint>
+                <Button
+                  className="w-full sm:w-auto"
+                  disabled={!isAdmin || createMutation.isPending}
+                  type="submit"
+                >
+                  {createMutation.isPending ? 'Saving…' : 'Save lead'}
+                </Button>
+              </WriteAccessHint>
+              </fieldset>
             </form>
           )}
         </CardContent>

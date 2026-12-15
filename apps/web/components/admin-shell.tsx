@@ -1,8 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   Activity,
   CalendarDays,
@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from './ui';
 import { ThemeToggle } from './theme-toggle';
+import { AuthProvider, useAuthSession } from './auth-provider';
 
 const navigation = [
   { href: '/admin', label: 'Dashboard', icon: LayoutDashboard },
@@ -47,8 +48,30 @@ function NavigationLinks({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 export function AdminShell({ children }: Readonly<{ children: React.ReactNode }>) {
+  return (
+    <AuthProvider>
+      <AdminShellContent>{children}</AdminShellContent>
+    </AuthProvider>
+  );
+}
+
+function AdminShellContent({ children }: Readonly<{ children: React.ReactNode }>) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const { role, loading } = useAuthSession();
+  const pathname = usePathname();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (!loading && !role) {
+      router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+    }
+  }, [loading, pathname, role, router]);
+
+  async function logout() {
+    await fetch('/api/auth/logout', { method: 'POST' });
+    router.replace('/login');
+  }
 
   return (
     <div className="admin-frame" data-collapsed={collapsed}>
@@ -104,7 +127,22 @@ export function AdminShell({ children }: Readonly<{ children: React.ReactNode }>
             <span className="font-display text-sm font-semibold">Admin workspace</span>
           </div>
           <div className="admin-topbar-actions">
-            <span className="hidden text-sm text-muted-foreground sm:inline">Demo data only</span>
+            <span
+              className="text-sm text-muted-foreground"
+              role="status"
+              aria-live="polite"
+            >
+              {loading
+                ? 'Checking access…'
+                : role === 'viewer'
+                  ? 'Read-only demo, data is fictional'
+                  : 'Admin mode · Demo data only'}
+            </span>
+            {!loading && role ? (
+              <Button onClick={() => void logout()} size="sm" variant="outline">
+                Exit demo
+              </Button>
+            ) : null}
             <ThemeToggle />
           </div>
         </header>

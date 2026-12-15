@@ -1,11 +1,15 @@
 import type { Metadata } from 'next';
+import { connection } from 'next/server';
 import { publicPageMetadata } from '../../../lib/page-metadata';
 
-export const metadata: Metadata = publicPageMetadata(
-  'About this prototype',
-  'Learn what the Compliant Patient Acquisition Tracker demo is for and what it is not.',
-  '/about',
-);
+export async function generateMetadata(): Promise<Metadata> {
+  await connection();
+  return publicPageMetadata(
+    'About this prototype',
+    'Learn what the Compliant Patient Acquisition Tracker demo is for and what it is not.',
+    '/about',
+  );
+}
 
 export default function AboutPage() {
   return (

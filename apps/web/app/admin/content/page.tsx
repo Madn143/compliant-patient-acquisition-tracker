@@ -21,6 +21,8 @@ import {
   useUpdateContent,
 } from '../../../lib/query-hooks';
 import { getApiClient } from '../../../lib/api';
+import { useAuthSession } from '../../../components/auth-provider';
+import { WriteAccessHint } from '../../../components/write-access-hint';
 import {
   Badge,
   Button,
@@ -113,6 +115,8 @@ function compareRows(
 }
 
 export default function ContentAdminPage() {
+  const { role } = useAuthSession();
+  const isAdmin = role === 'admin';
   const contentQuery = useContentList();
   const scorecardQuery = useScorecard();
   const createMutation = useCreateContent();
@@ -200,7 +204,11 @@ export default function ContentAdminPage() {
       <PageHeader
         title="Content"
         description="Manage fictional educational content and its publication checks."
-        actions={<Button onClick={startCreate}>Create content</Button>}
+        actions={
+          <WriteAccessHint>
+            <Button disabled={!isAdmin} onClick={startCreate}>Create content</Button>
+          </WriteAccessHint>
+        }
       />
 
       <Card>
@@ -309,12 +317,38 @@ export default function ContentAdminPage() {
                       <div className="flex flex-wrap gap-2">
                         {row.status === 'Draft' ? (
                           <>
-                            <Button size="sm" variant="outline" onClick={() => startEdit(row)}>Edit</Button>
+                            <WriteAccessHint>
+                              <Button size="sm" variant="outline" disabled={!isAdmin} onClick={() => startEdit(row)}>Edit</Button>
+                            </WriteAccessHint>
                             <Button
                               size="sm"
-                              disabled={publishMutation.isPending}
+                              disabled={isAdmin && publishMutation.isPending}
                               onClick={() => {
                                 setPublishFailure(null);
+                                if (!isAdmin) {
+                                  void getApiClient()
+                                    .getPublishReadiness(row.id)
+                                    .then((checks) => {
+                                      const issues = checks.map(
+                                        ({ rule, status }) => `${rule} (${status.toLowerCase()})`,
+                                      );
+                                      setPublishFailure({
+                                        id: row.id,
+                                        message: issues.length
+                                          ? `Blocked: ${issues.join(', ')}`
+                                          : 'Ready: publishing is disabled in demo mode',
+                                      });
+                                    })
+                                    .catch((error: unknown) => {
+                                      setPublishFailure({
+                                        id: row.id,
+                                        message: error instanceof Error
+                                          ? error.message
+                                          : 'Readiness could not be checked.',
+                                      });
+                                    });
+                                  return;
+                                }
                                 publishMutation.mutate(row.id, {
                                   onError: async (error) => {
                                     let message = `The API blocked publication: ${error.message}`;
@@ -382,6 +416,11 @@ export default function ContentAdminPage() {
             </DialogDescription>
           </DialogHeader>
           <form className="max-w-none" noValidate onSubmit={form.handleSubmit(submitContent)}>
+            <fieldset
+              className="contents"
+              disabled={!isAdmin}
+              title={!isAdmin ? 'Read-only demo: admin access is required to make changes.' : undefined}
+            >
             <div className="grid gap-5 lg:grid-cols-2">
               <div className="grid content-start gap-4">
                 <label htmlFor="content-title">Title</label>
@@ -507,16 +546,16 @@ export default function ContentAdminPage() {
                 <FieldError message={form.formState.errors.last_reviewed?.message} />
               </div>
             </div>
+            </fieldset>
             <div className="mt-5 flex flex-wrap justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>
-              <Button
-                type="submit"
-                disabled={createMutation.isPending || updateMutation.isPending}
-              >
+              <WriteAccessHint>
+              <Button type="submit" disabled={!isAdmin || createMutation.isPending || updateMutation.isPending}>
                 {createMutation.isPending || updateMutation.isPending
                   ? 'Saving…'
                   : editing ? 'Save draft' : 'Create draft'}
               </Button>
+              </WriteAccessHint>
             </div>
           </form>
         </DialogContent>

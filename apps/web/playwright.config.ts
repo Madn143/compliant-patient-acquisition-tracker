@@ -25,8 +25,8 @@ export default defineConfig({
       timeout: 120_000,
       env: {
         ...process.env,
-        NEXT_PUBLIC_API_URL: apiUrl,
-        NEXT_PUBLIC_SITE_URL: siteUrl,
+        API_URL: apiUrl,
+        SITE_URL: siteUrl,
       },
     },
   ],

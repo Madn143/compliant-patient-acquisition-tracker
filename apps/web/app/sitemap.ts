@@ -1,10 +1,18 @@
 import type { MetadataRoute } from 'next';
+import type { Content } from '@cpat/shared';
+import { connection } from 'next/server';
 import { absoluteUrl, getPublishedContent } from '../lib/public-content';
-
-export const revalidate = 300;
+import { ApiWakingError } from '../lib/server-api';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const content = await getPublishedContent();
+  await connection();
+  let content: Content[];
+  try {
+    content = await getPublishedContent();
+  } catch (error) {
+    if (!(error instanceof ApiWakingError)) throw error;
+    content = [];
+  }
   const staticPages = ['/', '/content', '/about', '/privacy'].map((path) => ({
     url: absoluteUrl(path),
     changeFrequency: 'weekly' as const,

@@ -1,14 +1,22 @@
 import Link from 'next/link';
+import type { Metadata } from 'next';
+import { connection } from 'next/server';
 import { ArrowRight, BookOpenCheck, HeartHandshake, ShieldCheck } from 'lucide-react';
 import { JsonLd } from '../../components/json-ld';
 import { PublicContentCard } from '../../components/public-content-card';
+import { DemoLoginButton } from '../../components/demo-login-button';
 import { getPublishedContent, absoluteUrl, SITE_NAME } from '../../lib/public-content';
 import { publicPageMetadata } from '../../lib/page-metadata';
+import { ApiWakingError } from '../../lib/server-api';
+import { DatabaseWakingState } from '../../components/database-waking-state';
 
 const description =
   'Browse fictional, general health education and see how a prototype demonstrates consent-aware content journeys.';
 
-export const metadata = publicPageMetadata('Home', description, '/');
+export async function generateMetadata(): Promise<Metadata> {
+  await connection();
+  return publicPageMetadata('Home', description, '/');
+}
 
 const categoryDescriptions = [
   ['General Health', 'Everyday health topics explained in plain language.'],
@@ -21,7 +29,14 @@ const categoryDescriptions = [
 ] as const;
 
 export default async function Home() {
-  const content = await getPublishedContent();
+  await connection();
+  let content;
+  try {
+    content = await getPublishedContent();
+  } catch (error) {
+    if (error instanceof ApiWakingError) return <DatabaseWakingState />;
+    throw error;
+  }
   const featured = content.filter((item) => item.type === 'Article').slice(0, 3);
 
   return (
@@ -62,6 +77,7 @@ export default async function Home() {
             >
               How the demo works
             </Link>
+            <DemoLoginButton />
           </div>
         </div>
       </section>

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from 'next-themes';
+import { TooltipProvider } from './ui/tooltip';
 import { Toast } from './ui/toast';
 
 export function Providers({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -30,8 +31,10 @@ export function Providers({ children }: Readonly<{ children: React.ReactNode }>)
       disableTransitionOnChange
     >
       <QueryClientProvider client={queryClient}>
-        {children}
-        <Toast />
+        <TooltipProvider>
+          {children}
+          <Toast />
+        </TooltipProvider>
       </QueryClientProvider>
     </ThemeProvider>
   );

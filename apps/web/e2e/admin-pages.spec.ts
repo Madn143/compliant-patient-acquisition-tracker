@@ -1,6 +1,14 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
+test.beforeEach(async ({ page }) => {
+  await page.goto('/login');
+  await page.getByLabel('Admin username').fill('e2e-admin');
+  await page.getByLabel('Password').fill('e2e-password');
+  await page.getByRole('button', { name: 'Admin sign in' }).click();
+  await expect(page).toHaveURL(/\/admin(?:\/|$)/);
+});
+
 test('content admin creates and edits a draft with an auto-generated editable slug', async ({ page }) => {
   await page.goto('/admin/content');
   await expect(page.getByRole('heading', { name: 'Content', exact: true })).toBeVisible();
@@ -28,10 +36,31 @@ test('content admin creates and edits a draft with an auto-generated editable sl
 
 test('content admin identifies the failed compliance rule when publishing is blocked', async ({ page }) => {
   await page.goto('/admin/content');
-  const row = page.getByRole('row').filter({ hasText: 'What to expect at your first telehealth visit' });
+  const row = page.getByRole('row').filter({ hasText: 'Unpublished draft must not appear' });
   await row.getByRole('button', { name: 'Publish' }).click();
   await expect(row.getByRole('alert')).toContainText('Doctor-reviewed');
   await expect(row.getByRole('alert')).not.toContainText('Request could not be completed');
+});
+
+test('viewer has disabled write controls and can only check readiness', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByRole('button', { name: 'Explore the live demo' }).click();
+  await expect(page).toHaveURL(/\/admin(?:\/|$)/);
+  await page.goto('/admin/content');
+  await expect(page.getByText('Read-only demo, data is fictional')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Create content' })).toBeDisabled();
+
+  const row = page.getByRole('row').filter({ hasText: 'Unpublished draft must not appear' });
+  await expect(row.getByRole('button', { name: 'Edit' })).toBeDisabled();
+  await row.getByRole('button', { name: 'Publish' }).click();
+  await expect(row.getByRole('alert')).toContainText('Doctor-reviewed');
+  await expect(row.getByRole('alert')).toContainText('Blocked:');
+
+  await page.goto('/admin/compliance/8');
+  await expect(page.getByRole('switch').first()).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Save checks' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page.locator('main').getByRole('alert')).toContainText('Blocked:');
 });
 
 test('compliance checklist reports blocked rules and publishes only after checks pass', async ({ page }) => {
@@ -50,7 +79,7 @@ test('compliance checklist reports blocked rules and publishes only after checks
     'access-control-allow-methods': 'GET, PUT, POST, OPTIONS',
     'access-control-allow-headers': 'Content-Type',
   };
-  await page.route('**/content/8/compliance', async (route) => {
+  await page.route('**/api/backend/content/8/compliance', async (route) => {
     if (route.request().method() === 'OPTIONS') {
       await route.fulfill({ status: 204, headers: corsHeaders });
     } else if (route.request().method() === 'PUT') {
@@ -70,7 +99,7 @@ test('compliance checklist reports blocked rules and publishes only after checks
     }
   });
   let publishAttempts = 0;
-  await page.route('**/content/8/publish', async (route) => {
+  await page.route('**/api/backend/content/8/publish', async (route) => {
     if (route.request().method() === 'OPTIONS') {
       await route.fulfill({ status: 204, headers: corsHeaders });
     } else if (publishAttempts++ === 0) {

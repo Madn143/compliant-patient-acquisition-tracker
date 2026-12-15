@@ -121,7 +121,10 @@ function QueryState({
   if (pending) return <Skeleton className="h-64 w-full" />;
   if (error) {
     return (
-      <ErrorState description="This dashboard section could not be loaded. Refresh to try again." />
+      <ErrorState
+        action={<Button onClick={() => window.location.reload()} variant="outline">Retry</Button>}
+        description="This dashboard section could not be loaded. Retry when the demo database is ready."
+      />
     );
   }
   if (empty) {
@@ -527,7 +530,10 @@ export function AdminDashboard({ days }: { days: AnalyticsDays }) {
               {Array.from({ length: 8 }, (_, index) => <Skeleton className="h-36 w-full" key={index} />)}
             </div>
           ) : kpisQuery.isError && !kpis ? (
-            <ErrorState description="Dashboard metrics could not be loaded. Use Refresh to try again." />
+            <ErrorState
+              action={<Button onClick={() => void kpisQuery.refetch()} variant="outline">Retry</Button>}
+              description="Dashboard metrics could not be loaded. Retry when the demo database is ready."
+            />
           ) : !kpis ? (
             <EmptyState title="No KPI data" description="No dashboard metrics are available yet." />
           ) : (
@@ -562,7 +568,10 @@ export function AdminDashboard({ days }: { days: AnalyticsDays }) {
             {kpisQuery.isPending && !kpis ? (
               <Skeleton className="h-64 w-full" />
             ) : kpisQuery.isError && !kpis ? (
-              <ErrorState description="Funnel metrics could not be loaded. Refresh to try again." />
+              <ErrorState
+                action={<Button onClick={() => void kpisQuery.refetch()} variant="outline">Retry</Button>}
+                description="Funnel metrics could not be loaded. Retry when the demo database is ready."
+              />
             ) : kpis ? (
               <FunnelVisual kpis={kpis} />
             ) : (

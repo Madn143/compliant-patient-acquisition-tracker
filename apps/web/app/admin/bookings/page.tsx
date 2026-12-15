@@ -5,6 +5,8 @@ import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { createBookingSchema, type CreateBookingInput } from '@cpat/shared';
 import { useBookings, useCreateBooking, useLeads } from '../../../lib/query-hooks';
+import { useAuthSession } from '../../../components/auth-provider';
+import { WriteAccessHint } from '../../../components/write-access-hint';
 import {
   Badge,
   Button,
@@ -29,6 +31,8 @@ function dateLabel(value: string) {
 }
 
 export default function BookingsPage() {
+  const { role } = useAuthSession();
+  const isAdmin = role === 'admin';
   const leadsQuery = useLeads();
   const bookingsQuery = useBookings();
   const createMutation = useCreateBooking();
@@ -81,6 +85,7 @@ export default function BookingsPage() {
             </div>
           ) : (
             <form className="mt-5 max-w-xl" noValidate onSubmit={form.handleSubmit(submitBooking)}>
+              <fieldset disabled={!isAdmin} title={!isAdmin ? 'Read-only demo: admin access is required to make changes.' : undefined}>
               <label htmlFor="booking-lead">Search and select a consented lead</label>
               <Controller
                 control={form.control}
@@ -125,9 +130,12 @@ export default function BookingsPage() {
                   The API rejected this booking: {createMutation.error.message}
                 </p>
               ) : null}
-              <Button className="w-full sm:w-auto" disabled={createMutation.isPending} type="submit">
-                {createMutation.isPending ? 'Recording…' : 'Record booking'}
-              </Button>
+              <WriteAccessHint>
+                <Button className="w-full sm:w-auto" disabled={!isAdmin || createMutation.isPending} type="submit">
+                  {createMutation.isPending ? 'Recording…' : 'Record booking'}
+                </Button>
+              </WriteAccessHint>
+              </fieldset>
             </form>
           )}
         </CardContent>

@@ -1,4 +1,6 @@
 import { QueryClient, dehydrate, HydrationBoundary } from '@tanstack/react-query';
+import { cookies } from 'next/headers';
+import { accessTokenCookie } from '../../lib/auth-cookie';
 import type { AnalyticsDays } from '@cpat/shared';
 import { AdminDashboard } from '../../components/admin-dashboard';
 import { createServerApiClient } from '../../lib/server-api';
@@ -20,7 +22,8 @@ export default async function DashboardPage({
 }) {
   const { days: selectedDays } = await searchParams;
   const days = parseDays(selectedDays);
-  const api = createServerApiClient();
+  const accessToken = (await cookies()).get(accessTokenCookie)?.value;
+  const api = createServerApiClient(accessToken);
   const queryClient = new QueryClient();
 
   const tasks: Array<{ name: string; run: () => Promise<unknown> }> = [

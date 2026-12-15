@@ -5,6 +5,9 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { idSchema } from '@cpat/shared';
 import { useContentCompliance, usePublishContent, useSaveContentCompliance } from '../../../../lib/query-hooks';
+import { useAuthSession } from '../../../../components/auth-provider';
+import { WriteAccessHint } from '../../../../components/write-access-hint';
+import { getApiClient } from '../../../../lib/api';
 import {
   Badge,
   Button,
@@ -28,6 +31,8 @@ const rules = [
 ];
 
 export default function CompliancePage() {
+  const { role } = useAuthSession();
+  const isAdmin = role === 'admin';
   const params = useParams<{ id: string }>();
   const parsedId = idSchema.safeParse(params.id);
   const id = parsedId.success ? parsedId.data : 1;
@@ -60,9 +65,23 @@ export default function CompliancePage() {
     });
   }
 
-  function publish() {
+  async function publish() {
     setPublishFailure('');
     setPublished(false);
+    if (!isAdmin) {
+      try {
+        const checks = await getApiClient().getPublishReadiness(id);
+        const issues = checks.map(({ rule, status }) => `${rule} (${status.toLowerCase()})`);
+        setPublishFailure(
+          issues.length
+            ? `Blocked: ${issues.join(', ')}`
+            : 'Ready: publishing is disabled in demo mode',
+        );
+      } catch (error) {
+        setPublishFailure(error instanceof Error ? error.message : 'Readiness could not be checked.');
+      }
+      return;
+    }
     publishMutation.mutate(id, {
       onError: (error) => setPublishFailure(error.message),
       onSuccess: () => setPublished(true),
@@ -134,7 +153,7 @@ export default function CompliancePage() {
                     <input
                       aria-label={`${rule}: ${passed[rule] === true ? 'pass' : 'fail'}`}
                       checked={passed[rule] === true}
-                      disabled={saveMutation.isPending || publishMutation.isPending}
+                      disabled={!isAdmin || saveMutation.isPending || publishMutation.isPending}
                       onChange={(event) => {
                         setPassed((current) => ({ ...current, [rule]: event.target.checked }));
                         setTouched((current) => new Set(current).add(rule));
@@ -161,12 +180,16 @@ export default function CompliancePage() {
               ) : null}
 
               <div className="flex flex-wrap gap-3 pt-3">
-                <Button disabled={saveMutation.isPending} onClick={saveChecks}>
-                  {saveMutation.isPending ? 'Saving…' : 'Save checks'}
-                </Button>
-                <Button disabled={publishMutation.isPending} onClick={publish} variant="outline">
-                  {publishMutation.isPending ? 'Publishing…' : 'Publish'}
-                </Button>
+                <WriteAccessHint>
+                  <Button disabled={!isAdmin || saveMutation.isPending} onClick={saveChecks}>
+                    {saveMutation.isPending ? 'Saving…' : 'Save checks'}
+                  </Button>
+                </WriteAccessHint>
+                <span title={!isAdmin ? 'Runs a read-only readiness check; publishing is disabled in demo mode.' : undefined}>
+                  <Button disabled={isAdmin && publishMutation.isPending} onClick={() => void publish()} variant="outline">
+                    {isAdmin && publishMutation.isPending ? 'Publishing…' : 'Publish'}
+                  </Button>
+                </span>
                 <Badge variant={counts.blocked === 0 ? 'success' : 'warning'}>
                   {counts.blocked === 0 ? 'All required checks pass' : 'Publication is blocked'}
                 </Badge>

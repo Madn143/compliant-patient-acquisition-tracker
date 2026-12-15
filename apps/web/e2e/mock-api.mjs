@@ -132,6 +132,11 @@ let nextContentId = 20;
 let nextLeadId = 2;
 let nextBookingId = 2;
 let nextComplianceId = 100;
+let wakingRequestsRemaining = 0;
+const authTokens = new Map([
+  ['e2e-viewer-token', 'viewer'],
+  ['e2e-admin-token', 'admin'],
+]);
 
 function readJson(request) {
   return new Promise((resolve, reject) => {
@@ -235,8 +240,39 @@ const server = createServer((request, response) => {
     return;
   }
 
+  if (request.method === 'POST' && url.pathname === '/__mock/wake') {
+    void readJson(request).then((body) => {
+      wakingRequestsRemaining = Number.isInteger(body.count) && body.count > 0 ? body.count : 0;
+      sendJson(response, 200, { wakingRequestsRemaining });
+    }).catch(() => sendJson(response, 400, { error: 'Invalid request.' }));
+    return;
+  }
+
+  if (url.pathname === '/content/slugs' && wakingRequestsRemaining > 0) {
+    wakingRequestsRemaining -= 1;
+    response.writeHead(503, { 'Retry-After': '1' }).end(JSON.stringify({ error: 'database_waking' }));
+    return;
+  }
+
   if (request.method === 'GET' && url.pathname === '/health') {
     response.writeHead(200).end(JSON.stringify({ status: 'ok', demoDataOnly: true }));
+    return;
+  }
+
+  if (request.method === 'POST' && url.pathname === '/auth/demo') {
+    sendJson(response, 200, { access_token: 'e2e-viewer-token', role: 'viewer', expires_in: 1800 });
+    return;
+  }
+
+  if (request.method === 'POST' && url.pathname === '/auth/login') {
+    sendJson(response, 200, { access_token: 'e2e-admin-token', role: 'admin', expires_in: 28800 });
+    return;
+  }
+
+  if (request.method === 'GET' && url.pathname === '/auth/session') {
+    const token = request.headers.authorization?.replace(/^Bearer /i, '');
+    const role = authTokens.get(token);
+    sendJson(response, role ? 200 : 401, role ? { role, expires_at: Math.floor(Date.now() / 1000) + 1800 } : { error: 'Authentication required' });
     return;
   }
 
@@ -272,6 +308,15 @@ const server = createServer((request, response) => {
     return;
   }
 
+  const readinessMatch = /^\/content\/(\d+)\/publish-readiness$/.exec(url.pathname);
+  if (request.method === 'GET' && readinessMatch) {
+    const contentId = Number(readinessMatch[1]);
+    const failedRules = complianceRows
+      .filter((row) => row.content_id === contentId && !row.passed)
+      .map((row) => ({ rule: row.rule, status: 'Failed' }));
+    sendJson(response, 200, failedRules);
+    return;
+  }
   if (request.method === 'GET' && url.pathname === '/analytics/kpis') {
     response.writeHead(200).end(JSON.stringify({
       visits: 120,

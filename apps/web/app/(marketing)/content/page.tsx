@@ -1,17 +1,25 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
+import { connection } from 'next/server';
 import { CONTENT_TYPES, type ContentType } from '@cpat/shared';
 import { PublicContentCard } from '../../../components/public-content-card';
 import { getPublishedContent } from '../../../lib/public-content';
 import { publicPageMetadata } from '../../../lib/page-metadata';
+import { ApiWakingError } from '../../../lib/server-api';
+import { DatabaseWakingState } from '../../../components/database-waking-state';
 
 const pageSize = 6;
 
-export const metadata: Metadata = publicPageMetadata(
-  'Health education library',
-  'Search fictional general health education articles, webinars, and posts.',
-  '/content',
-);
+export async function generateMetadata(): Promise<Metadata> {
+  await connection();
+  try {
+    await getPublishedContent();
+    return publicPageMetadata('Health education library', 'Search fictional general health education articles, webinars, and posts.', '/content');
+  } catch (error) {
+    if (error instanceof ApiWakingError) return { robots: { index: false, follow: false } };
+    throw error;
+  }
+}
 
 type SearchParams = {
   q?: string | string[];
@@ -39,7 +47,15 @@ export default async function PublicContentPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  const [params, content] = await Promise.all([searchParams, getPublishedContent()]);
+  await connection();
+  const params = await searchParams;
+  let content;
+  try {
+    content = await getPublishedContent();
+  } catch (error) {
+    if (error instanceof ApiWakingError) return <DatabaseWakingState />;
+    throw error;
+  }
   const query = firstValue(params.q).trim().slice(0, 100);
   const category = firstValue(params.category);
   const requestedType = firstValue(params.type);

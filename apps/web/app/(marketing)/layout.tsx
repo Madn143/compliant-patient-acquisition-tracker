@@ -18,7 +18,7 @@ export default function MarketingLayout({ children }: Readonly<{ children: React
             <Link href="/">Home</Link>
             <Link href="/content">Education</Link>
             <Link href="/about">About</Link>
-            <Link href="/admin">Admin</Link>
+            <Link href="/login">Sign in</Link>
           </nav>
           <ThemeToggle />
         </div>

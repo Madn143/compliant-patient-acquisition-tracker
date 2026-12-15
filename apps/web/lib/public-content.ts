@@ -3,10 +3,13 @@ import { slugSchema, type Content, type Slug } from '@cpat/shared';
 import { createServerApiClient } from './server-api';
 
 export const SITE_NAME = 'Patient Acquisition Demo';
-export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000';
+
+export function getSiteUrl() {
+  return process.env.SITE_URL ?? 'http://localhost:3000';
+}
 
 export function absoluteUrl(path: string) {
-  return new URL(path, SITE_URL).toString();
+  return new URL(path, getSiteUrl()).toString();
 }
 
 export async function getPublishedContentBySlug(slug: Slug): Promise<Content | null> {

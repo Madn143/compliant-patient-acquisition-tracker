@@ -1,6 +1,13 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
+test('public content shows the database waking state and automatically recovers', async ({ page, request }) => {
+  await request.post('http://127.0.0.1:4318/__mock/wake', { data: { count: 2 } });
+  await page.goto('/content');
+  await expect(page.getByRole('status')).toContainText('The demo database is waking up. This can take up to a minute on the first visit. Retrying automatically.');
+  await expect(page.getByRole('heading', { name: 'Explore the topics' })).toBeVisible({ timeout: 15_000 });
+});
+
 test('home introduces the demo and links to education', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: /helpful health education/i })).toBeVisible();
@@ -62,6 +69,10 @@ test('home page passes axe accessibility checks', async ({ page }) => {
 });
 
 test('admin dashboard hydrates range data and provides interactive scorecard controls', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByRole('button', { name: 'Explore the live demo' }).click();
+  await expect(page).toHaveURL(/\/admin(?:\/|$)/);
+  await page.goto('/admin?days=7');
   await page.goto('/admin?days=7');
   await expect(page.getByRole('heading', { name: 'Analytics dashboard' })).toBeVisible();
   await expect(page.getByRole('link', { name: '7 days' })).toHaveAttribute('aria-current', 'page');
@@ -84,6 +95,9 @@ test('admin dashboard hydrates range data and provides interactive scorecard con
 });
 
 test('admin dashboard charts and tables pass axe accessibility checks', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByRole('button', { name: 'Explore the live demo' }).click();
+  await expect(page).toHaveURL(/\/admin(?:\/|$)/);
   await page.goto('/admin?days=30');
   await expect(page.getByRole('heading', { name: 'Analytics dashboard' })).toBeVisible();
   await expect(page.getByRole('img', { name: /area chart of visits/i })).toBeVisible();

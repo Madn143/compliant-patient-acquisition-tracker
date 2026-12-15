@@ -1,8 +1,3 @@
-IF DB_ID(N'PatientAcquisition') IS NULL EXEC(N'CREATE DATABASE PatientAcquisition');
-GO
-USE PatientAcquisition;
-GO
-
 CREATE TABLE dbo.Content (
     id INT IDENTITY(1,1) PRIMARY KEY,
     title NVARCHAR(200) NOT NULL,

@@ -1,5 +1,3 @@
-USE PatientAcquisition;
-GO
 SET NOCOUNT ON;
 
 IF NOT EXISTS (SELECT 1 FROM dbo.Content)

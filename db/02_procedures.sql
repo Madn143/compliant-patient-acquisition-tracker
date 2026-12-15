@@ -1,5 +1,3 @@
-USE PatientAcquisition;
-GO
 -- Creates a draft content item without allowing callers to set its publication state.
 CREATE OR ALTER PROCEDURE dbo.sp_CreateContent
     @title NVARCHAR(200), @type NVARCHAR(20), @author_doctor NVARCHAR(160), @cost_spent DECIMAL(12,2)=0,
@@ -66,17 +64,38 @@ END;
 GO
 -- Captures a lead only after explicit consent and writes an audit record atomically.
 CREATE OR ALTER PROCEDURE dbo.sp_CaptureLead
-    @content_id INT, @name NVARCHAR(120), @email NVARCHAR(254), @consent_given BIT
+    @content_id INT, @name NVARCHAR(120), @email NVARCHAR(254), @consent_given BIT,
+    @is_public BIT=1
 AS
 BEGIN
     SET NOCOUNT ON; SET XACT_ABORT ON;
     BEGIN TRY
         BEGIN TRANSACTION;
         IF @consent_given <> 1 OR @consent_given IS NULL BEGIN ;THROW 51001, 'Consent is required to capture a lead.', 1; END;
+        IF @is_public=1
+        BEGIN
+            DECLARE @today DATE=CONVERT(date,SYSUTCDATETIME()),@submission_count BIGINT,
+                    @resource NVARCHAR(255),@lock_result INT;
+            SET @resource=CONCAT(N'cpat-public-submissions-',CONVERT(NVARCHAR(10),@today,23));
+            EXEC @lock_result=sys.sp_getapplock
+                @Resource=@resource,
+                @LockMode=N'Exclusive',@LockOwner=N'Transaction',@LockTimeout=5000;
+            IF @lock_result<0 BEGIN ;THROW 51020, 'The daily demo submission limit has been reached.', 1; END;
+            SELECT @submission_count=COUNT_BIG(*)
+            FROM dbo.AuditLog
+            WHERE changed_at>=@today
+              AND table_name IN (N'Visitors',N'Leads')
+              AND action=N'INSERT'
+              AND details LIKE N'Public demo submission.%';
+            IF @submission_count>=1000 BEGIN ;THROW 51020, 'The daily demo submission limit has been reached.', 1; END;
+        END;
         INSERT dbo.Leads(content_id,name,email,consent_given,consent_date)
         VALUES(@content_id,@name,@email,1,SYSUTCDATETIME());
         DECLARE @id INT = SCOPE_IDENTITY();
-        INSERT dbo.AuditLog(table_name,action,record_id,details) VALUES(N'Leads',N'INSERT',CONVERT(NVARCHAR(100),@id),N'Lead captured with consent.');
+        INSERT dbo.AuditLog(table_name,action,record_id,details)
+        VALUES(N'Leads',N'INSERT',CONVERT(NVARCHAR(100),@id),
+               CASE WHEN @is_public=1 THEN N'Public demo submission. Lead captured with consent.'
+                    ELSE N'Lead captured with consent.' END);
         COMMIT;
         SELECT @id AS id;
     END TRY
@@ -164,15 +183,36 @@ BEGIN
 END;
 GO
 -- Records an anonymous content visit with its attribution source.
-CREATE OR ALTER PROCEDURE dbo.sp_LogVisit @content_id INT, @source NVARCHAR(80)
+CREATE OR ALTER PROCEDURE dbo.sp_LogVisit
+    @content_id INT,@source NVARCHAR(80),@is_public BIT=1
 AS
 BEGIN
     SET NOCOUNT ON; SET XACT_ABORT ON;
     BEGIN TRY
         BEGIN TRANSACTION;
+        IF @is_public=1
+        BEGIN
+            DECLARE @today DATE=CONVERT(date,SYSUTCDATETIME()),@submission_count BIGINT,
+                    @resource NVARCHAR(255),@lock_result INT;
+            SET @resource=CONCAT(N'cpat-public-submissions-',CONVERT(NVARCHAR(10),@today,23));
+            EXEC @lock_result=sys.sp_getapplock
+                @Resource=@resource,
+                @LockMode=N'Exclusive',@LockOwner=N'Transaction',@LockTimeout=5000;
+            IF @lock_result<0 BEGIN ;THROW 51020, 'The daily demo submission limit has been reached.', 1; END;
+            SELECT @submission_count=COUNT_BIG(*)
+            FROM dbo.AuditLog
+            WHERE changed_at>=@today
+              AND table_name IN (N'Visitors',N'Leads')
+              AND action=N'INSERT'
+              AND details LIKE N'Public demo submission.%';
+            IF @submission_count>=1000 BEGIN ;THROW 51020, 'The daily demo submission limit has been reached.', 1; END;
+        END;
         INSERT dbo.Visitors(content_id,source) VALUES(@content_id,@source);
         DECLARE @id BIGINT = SCOPE_IDENTITY();
-        INSERT dbo.AuditLog(table_name,action,record_id,details) VALUES(N'Visitors',N'INSERT',CONVERT(NVARCHAR(100),@id),CONCAT(N'Source: ',@source));
+        INSERT dbo.AuditLog(table_name,action,record_id,details)
+        VALUES(N'Visitors',N'INSERT',CONVERT(NVARCHAR(100),@id),
+               CASE WHEN @is_public=1 THEN CONCAT(N'Public demo submission. Source: ',@source)
+                    ELSE CONCAT(N'Source: ',@source) END);
         COMMIT;
         SELECT @id AS id;
     END TRY
@@ -254,6 +294,42 @@ BEGIN
         FROM dbo.ComplianceChecks
         WHERE content_id=@content_id
         ORDER BY id;
+        COMMIT;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE()<>0 ROLLBACK;
+        THROW;
+    END CATCH
+END;
+GO
+-- Reports missing or failed required checks without changing compliance data.
+CREATE OR ALTER PROCEDURE dbo.sp_CheckPublishReadiness @content_id INT
+AS
+BEGIN
+    SET NOCOUNT ON; SET XACT_ABORT ON;
+    BEGIN TRY
+        BEGIN TRANSACTION;
+        IF NOT EXISTS (SELECT 1 FROM dbo.Content WHERE id=@content_id)
+        BEGIN ;THROW 51002, 'Content was not found.', 1; END;
+
+        DECLARE @required_rules TABLE([rule] NVARCHAR(200) PRIMARY KEY);
+        INSERT @required_rules([rule]) VALUES
+            (N'No guaranteed results'),
+            (N'No patient data in ads'),
+            (N'Consent before contact'),
+            (N'No pay-per-referral'),
+            (N'No misleading testimonials'),
+            (N'Doctor-reviewed'),
+            (N'Disclaimer present'),
+            (N'No cold messaging without permission');
+
+        SELECT required.[rule],
+               CASE WHEN checks.content_id IS NULL THEN N'Missing' ELSE N'Failed' END AS status
+        FROM @required_rules required
+        LEFT JOIN dbo.ComplianceChecks checks
+          ON checks.content_id=@content_id AND checks.[rule]=required.[rule]
+        WHERE checks.content_id IS NULL OR checks.passed=0
+        ORDER BY required.[rule];
         COMMIT;
     END TRY
     BEGIN CATCH

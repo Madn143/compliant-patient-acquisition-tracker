@@ -1,5 +1,3 @@
-USE PatientAcquisition;
-GO
 CREATE OR ALTER VIEW dbo.vw_ContentFunnel AS
 SELECT c.id AS content_id, c.title, c.type, c.status, c.cost_spent,
        COALESCE(v.visits,0) AS visits, COALESCE(l.signups,0) AS signups,

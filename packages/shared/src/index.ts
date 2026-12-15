@@ -115,7 +115,14 @@ export const createLeadSchema = z
   .object({
     content_id: idSchema,
     name: z.string().trim().min(1).max(120),
-    email: z.string().trim().email().max(254),
+    email: z
+      .string()
+      .trim()
+      .email()
+      .max(254)
+      .refine((value) => value.toLowerCase().endsWith('@example.com'), {
+        message: 'Use a fictional @example.com address.',
+      }),
     consent_given: z.boolean(),
   })
   .strict();
@@ -139,6 +146,14 @@ export const complianceCheckSchema = z.object({
   checked_at: z.string(),
 });
 export type ComplianceCheck = z.infer<typeof complianceCheckSchema>;
+
+export const publishReadinessRowSchema = z.object({
+  rule: z.string().trim().min(1).max(200),
+  status: z.enum(['Missing', 'Failed']),
+});
+export const publishReadinessSchema = z.array(publishReadinessRowSchema);
+export type PublishReadinessRow = z.infer<typeof publishReadinessRowSchema>;
+export type PublishReadiness = z.infer<typeof publishReadinessSchema>;
 
 export const saveComplianceChecksSchema = z
   .array(

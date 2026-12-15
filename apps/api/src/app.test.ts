@@ -17,6 +17,7 @@ import {
 } from '@cpat/shared';
 import { app } from './app';
 import { executeProcedure, sql } from './db';
+import { assertProductionEnvironment, issueAccessToken } from './auth';
 
 jest.mock('./db', () => ({
   ...jest.requireActual('./db'),
@@ -24,6 +25,9 @@ jest.mock('./db', () => ({
 }));
 
 const mockedExecuteProcedure = jest.mocked(executeProcedure);
+const authorization = (role: 'admin' | 'viewer') => ({
+  Authorization: `Bearer ${issueAccessToken(role)}`,
+});
 const demoContentRow = {
   id: 1,
   title: 'Demo article',
@@ -46,12 +50,125 @@ const demoContentRow = {
 describe('database-enforced consent and publication rules', () => {
   beforeEach(() => {
     mockedExecuteProcedure.mockReset();
+    process.env.ADMIN_USERNAME = 'test-admin';
+    process.env.ADMIN_PASSWORD = 'test-password';
     jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     jest.spyOn(console, 'error').mockImplementation(() => undefined);
   });
 
   afterEach(() => {
     jest.restoreAllMocks();
+  });
+
+  test('health check does not query SQL Server', async () => {
+    const response = await request(app).get('/health');
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ status: 'ok', demoDataOnly: true });
+    expect(mockedExecuteProcedure).not.toHaveBeenCalled();
+  });
+
+  test('production configuration rejects missing and example secrets or credentials', () => {
+    const valid = {
+      NODE_ENV: 'production',
+      JWT_SECRET: 's'.repeat(32),
+      ADMIN_USERNAME: 'unique-admin-user',
+      ADMIN_PASSWORD: 'unique-admin-passphrase',
+    };
+    expect(() => assertProductionEnvironment(valid)).not.toThrow();
+    expect(() => assertProductionEnvironment({ ...valid, JWT_SECRET: 'short' })).toThrow(
+      'JWT_SECRET',
+    );
+    expect(() =>
+      assertProductionEnvironment({ ...valid, ADMIN_USERNAME: 'CHANGE_ME_admin_username' }),
+    ).toThrow('ADMIN_USERNAME');
+    expect(() =>
+      assertProductionEnvironment({ ...valid, ADMIN_PASSWORD: 'password' }),
+    ).toThrow('ADMIN_PASSWORD');
+  });
+
+  test('viewer tokens can read admin data and expire after their lifetime', async () => {
+    mockedExecuteProcedure.mockResolvedValue({ recordset: [] } as never);
+
+    const response = await request(app)
+      .get('/analytics/scorecard')
+      .set(authorization('viewer'));
+    expect(response.status).toBe(200);
+    expect(mockedExecuteProcedure).toHaveBeenCalledWith(
+      'dbo.sp_GetContentScorecard',
+      expect.any(Function),
+    );
+
+    const expired = await request(app)
+      .get('/analytics/scorecard')
+      .set('Authorization', `Bearer ${issueAccessToken('viewer', -1)}`);
+    expect(expired.status).toBe(401);
+    expect(expired.body).toEqual({ error: 'Invalid or expired token' });
+  });
+
+  test('viewer tokens are rejected on every administrative write', async () => {
+    const cases = [
+      request(app).post('/content').send({}),
+      request(app).put('/content/1').send({}),
+      request(app).post('/content/1/publish'),
+      request(app).put('/content/1/compliance').send([]),
+      request(app).post('/bookings').send({ lead_id: 1 }),
+      request(app).post('/leads').send({
+        content_id: 1,
+        name: 'Fictional Example',
+        email: 'fictional@example.com',
+        consent_given: true,
+      }),
+      request(app).post('/visits').send({ content_id: 1, source: 'demo' }),
+    ];
+
+    for (const pending of cases) {
+      const response = await pending.set(authorization('viewer'));
+      expect(response.status).toBe(403);
+      expect(response.body).toEqual({ error: 'Read-only demo' });
+    }
+    expect(mockedExecuteProcedure).not.toHaveBeenCalled();
+  });
+
+  test('admin login grants write access and demo login issues a viewer token', async () => {
+    const demo = await request(app).post('/auth/demo').send({});
+    expect(demo.status).toBe(200);
+    expect(demo.body).toMatchObject({ role: 'viewer', expires_in: 1800 });
+
+    mockedExecuteProcedure.mockResolvedValue({ recordset: [{ id: 8 }] } as never);
+    const login = await request(app).post('/auth/login').send({
+      username: 'test-admin',
+      password: 'test-password',
+    });
+    expect(login.status).toBe(200);
+    expect(login.body).toMatchObject({ role: 'admin' });
+    const response = await request(app)
+      .post('/content')
+      .set('Authorization', `Bearer ${login.body.access_token}`)
+      .send({
+        title: 'Demo title',
+        type: 'Article',
+        author_doctor: 'Dr. A. Demo',
+      });
+    expect(response.status).toBe(201);
+  });
+
+  test('publish readiness uses only its read-only stored procedure', async () => {
+    mockedExecuteProcedure.mockResolvedValue({
+      recordset: [{ rule: 'Doctor-reviewed', status: 'Failed' }],
+    } as never);
+
+    const response = await request(app)
+      .get('/content/9/publish-readiness')
+      .set(authorization('viewer'));
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual([{ rule: 'Doctor-reviewed', status: 'Failed' }]);
+    expect(mockedExecuteProcedure).toHaveBeenCalledTimes(1);
+    expect(mockedExecuteProcedure).toHaveBeenCalledWith(
+      'dbo.sp_CheckPublishReadiness',
+      expect.any(Function),
+    );
   });
 
   test('rejects lead capture when SQL Server reports missing consent', async () => {
@@ -62,13 +179,108 @@ describe('database-enforced consent and publication rules', () => {
     const response = await request(app).post('/leads').send({
       content_id: 1,
       name: 'Demo User',
-      email: 'no-consent@example.test',
+      email: 'no-consent@example.com',
       consent_given: false,
     });
 
     expect(response.status).toBe(400);
     expect(response.body).toEqual({ error: 'Request could not be completed.' });
     expect(mockedExecuteProcedure).toHaveBeenCalledWith('dbo.sp_CaptureLead', expect.any(Function));
+  });
+
+  test('returns generic errors while logging database details server-side', async () => {
+    mockedExecuteProcedure.mockRejectedValue(new Error('private database connection detail'));
+
+    const response = await request(app).get('/content').set(authorization('viewer'));
+
+    expect(response.status).toBe(500);
+    expect(response.body).toEqual({ error: 'Something went wrong. Please try again.' });
+    expect(console.error).toHaveBeenCalledWith(
+      'Unhandled API error',
+      expect.objectContaining({ message: 'private database connection detail' }),
+    );
+  });
+
+  test('maps exhausted transient database connection failures to 503', async () => {
+    mockedExecuteProcedure.mockRejectedValueOnce(
+      Object.assign(new Error('Database is not currently available'), { number: 40613 }),
+    );
+    const response = await request(app).get('/content/slugs');
+    expect(response.status).toBe(503);
+    expect(response.headers['retry-after']).toBe('15');
+    expect(response.body).toEqual({ error: 'database_waking' });
+  });
+
+  test('demo and admin login use separate rate-limit windows', async () => {
+    let isolatedApp: typeof app | undefined;
+    jest.isolateModules(() => {
+      isolatedApp = jest.requireActual<typeof import('./app')>('./app').app;
+    });
+    if (!isolatedApp) throw new Error('Isolated API app did not load.');
+    for (let index = 0; index < 10; index += 1) {
+      expect((await request(isolatedApp).post('/auth/demo')).status).toBe(200);
+    }
+    for (let index = 0; index < 10; index += 1) {
+      expect((await request(isolatedApp).post('/auth/login').send({
+        username: 'test-admin', password: 'test-password',
+      })).status).toBe(200);
+    }
+    expect((await request(isolatedApp).post('/auth/demo')).status).toBe(429);
+  });
+
+  test('public submission limits use SQL totals and return a retryable limit response', async () => {
+    mockedExecuteProcedure.mockRejectedValue(
+      Object.assign(new Error('The daily demo submission limit has been reached.'), {
+        number: 51020,
+      }),
+    );
+
+    const response = await request(app)
+      .post('/visits')
+      .send({ content_id: 1, source: 'demo' });
+
+    expect(response.status).toBe(429);
+    expect(response.body.error).toContain('daily demo submission limit');
+    const bind = mockedExecuteProcedure.mock.calls[0]?.[1];
+    const input = jest.fn();
+    bind?.({ input } as unknown as sql.Request);
+    expect(input).toHaveBeenCalledWith('is_public', sql.Bit, true);
+  });
+
+  test('submission payloads are capped and lead emails must be fictional', async () => {
+    const oversized = await request(app)
+      .post('/visits')
+      .send({ content_id: 1, source: 'x'.repeat(5000) });
+    expect(oversized.status).toBe(413);
+
+    const realDomain = await request(app).post('/leads').send({
+      content_id: 1,
+      name: 'Fictional Example',
+      email: 'person@gmail.com',
+      consent_given: true,
+    });
+    expect(realDomain.status).toBe(400);
+    expect(mockedExecuteProcedure).not.toHaveBeenCalled();
+  });
+
+  test('admin lead submissions are marked private and remain available', async () => {
+    mockedExecuteProcedure.mockResolvedValue({ recordset: [{ id: 11 }] } as never);
+
+    const response = await request(app)
+      .post('/leads')
+      .set(authorization('admin'))
+      .send({
+        content_id: 1,
+        name: 'Fictional Example',
+        email: 'fictional@example.com',
+        consent_given: true,
+      });
+
+    expect(response.status).toBe(201);
+    const bind = mockedExecuteProcedure.mock.calls[0]?.[1];
+    const input = jest.fn();
+    bind?.({ input } as unknown as sql.Request);
+    expect(input).toHaveBeenCalledWith('is_public', sql.Bit, false);
   });
 
   test('blocks publication when SQL Server reports a failed compliance check', async () => {
@@ -78,7 +290,7 @@ describe('database-enforced consent and publication rules', () => {
       }),
     );
 
-    const response = await request(app).post('/content/9/publish');
+    const response = await request(app).post('/content/9/publish').set(authorization('admin'));
 
     expect(response.status).toBe(400);
     expect(response.body).toEqual({ error: 'Request could not be completed.' });
@@ -91,7 +303,7 @@ describe('database-enforced consent and publication rules', () => {
   test('passes all extended content fields to the create procedure', async () => {
     mockedExecuteProcedure.mockResolvedValue({ recordset: [{ id: 8 }] } as never);
 
-    const response = await request(app).post('/content').send({
+    const response = await request(app).post('/content').set(authorization('admin')).send({
       title: 'Demo title',
       type: 'Article',
       author_doctor: 'Dr. A. Demo',
@@ -122,7 +334,7 @@ describe('database-enforced consent and publication rules', () => {
   test('updates content fields and distinguishes an explicit null review date', async () => {
     mockedExecuteProcedure.mockResolvedValue({ recordset: [] } as never);
 
-    const response = await request(app).put('/content/8').send({
+    const response = await request(app).put('/content/8').set(authorization('admin')).send({
       title: 'Updated demo title',
       type: 'Article',
       author_doctor: 'Dr. A. Demo',
@@ -165,12 +377,12 @@ describe('database-enforced consent and publication rules', () => {
         recordset: [{ id: 5, lead_id: 3, booking_date: new Date('2026-12-14T10:00:00.000Z') }],
       } as never);
 
-    const leads = await request(app).get('/leads');
+    const leads = await request(app).get('/leads').set(authorization('viewer'));
     expect(leads.status).toBe(200);
     expect(z.array(leadSchema).safeParse(leads.body).success).toBe(true);
     expect(mockedExecuteProcedure).toHaveBeenLastCalledWith('dbo.sp_ListLeads');
 
-    const bookings = await request(app).get('/bookings');
+    const bookings = await request(app).get('/bookings').set(authorization('viewer'));
     expect(bookings.status).toBe(200);
     expect(z.array(bookingSchema).safeParse(bookings.body).success).toBe(true);
     expect(mockedExecuteProcedure).toHaveBeenLastCalledWith('dbo.sp_ListBookings');
@@ -188,7 +400,7 @@ describe('database-enforced consent and publication rules', () => {
       }],
     } as never);
 
-    const response = await request(app).get('/audit');
+    const response = await request(app).get('/audit').set(authorization('viewer'));
     expect(response.status).toBe(200);
     expect(z.array(auditRowSchema).safeParse(response.body).success).toBe(true);
     expect(mockedExecuteProcedure).toHaveBeenCalledWith('dbo.sp_GetAuditLog', expect.any(Function));
@@ -199,21 +411,36 @@ describe('database-enforced consent and publication rules', () => {
     process.env.CORS_ORIGIN = '*';
 
     try {
-      await expect(
-        jest.isolateModulesAsync(async () => {
-          await import('./app');
+      expect(() =>
+        jest.isolateModules(() => {
+          jest.requireActual('./app');
         }),
-      ).rejects.toThrow('CORS_ORIGIN must contain explicit origins');
+      ).toThrow('CORS_ORIGIN must contain explicit origins');
     } finally {
       if (previousOrigin === undefined) delete process.env.CORS_ORIGIN;
       else process.env.CORS_ORIGIN = previousOrigin;
     }
   });
 
+  test('rejects invalid rate-limit environment values during app startup', async () => {
+    const previous = process.env.RATE_LIMIT_GLOBAL_PER_MIN;
+    process.env.RATE_LIMIT_GLOBAL_PER_MIN = '0';
+    try {
+      expect(() => jest.isolateModules(() => {
+        jest.requireActual('./app');
+      })).toThrow(
+        'RATE_LIMIT_GLOBAL_PER_MIN must be a positive integer',
+      );
+    } finally {
+      if (previous === undefined) delete process.env.RATE_LIMIT_GLOBAL_PER_MIN;
+      else process.env.RATE_LIMIT_GLOBAL_PER_MIN = previous;
+    }
+  });
+
   test.each(['14', '7.5', '-7', '7&days=30'])(
     'rejects unsupported analytics day windows (%s)',
     async (days) => {
-      const response = await request(app).get(`/analytics/kpis?days=${days}`);
+      const response = await request(app).get(`/analytics/kpis?days=${days}`).set(authorization('viewer'));
 
       expect(response.status).toBe(400);
       expect(response.body).toEqual({ error: 'Invalid input' });
@@ -235,7 +462,7 @@ describe('database-enforced consent and publication rules', () => {
       ],
     } as never);
 
-    const response = await request(app).get('/analytics/kpis');
+    const response = await request(app).get('/analytics/kpis').set(authorization('viewer'));
 
     expect(response.status).toBe(200);
     expect(dashboardKpisSchema.safeParse(response.body).success).toBe(true);
@@ -312,7 +539,7 @@ describe('database-enforced consent and publication rules', () => {
 
     for (const endpoint of endpointCases) {
       mockedExecuteProcedure.mockResolvedValueOnce({ recordset: endpoint.rows } as never);
-      const response = await request(app).get(endpoint.path);
+      const response = await request(app).get(endpoint.path).set(authorization('viewer'));
 
       expect(response.status).toBe(200);
       expect(endpoint.schema.safeParse(response.body).success).toBe(true);
@@ -344,7 +571,7 @@ describe('database-enforced consent and publication rules', () => {
       ],
     } as never);
 
-    const response = await request(app).get('/analytics/audit-summary?days=30');
+    const response = await request(app).get('/analytics/audit-summary?days=30').set(authorization('viewer'));
 
     expect(response.status).toBe(200);
     expect(auditSummarySchema.safeParse(response.body).success).toBe(true);
@@ -376,7 +603,7 @@ describe('database-enforced consent and publication rules', () => {
       ],
     } as never);
 
-    const response = await request(app).get('/analytics/funnel');
+    const response = await request(app).get('/analytics/funnel').set(authorization('viewer'));
 
     expect(response.status).toBe(200);
     expect(funnelRowSchema.array().safeParse(response.body).success).toBe(true);
@@ -422,7 +649,7 @@ describe('database-enforced consent and publication rules', () => {
   test('returns the extended content fields for the content list', async () => {
     mockedExecuteProcedure.mockResolvedValue({ recordset: [demoContentRow] } as never);
 
-    const response = await request(app).get('/content');
+    const response = await request(app).get('/content').set(authorization('admin'));
 
     expect(response.status).toBe(200);
     expect(contentListSchema.safeParse(response.body).success).toBe(true);

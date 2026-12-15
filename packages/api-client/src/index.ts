@@ -16,6 +16,7 @@ import type {
   IdResult,
   Lead,
   PublishedSlugs,
+  PublishReadiness,
   RuleMatrixRow,
   SaveComplianceChecksInput,
   Slug,
@@ -74,6 +75,8 @@ export function createClient(baseUrl: string, fetcher: typeof fetch = fetch) {
       request<Content>(`/content/slug/${encodeURIComponent(slug)}`),
     listPublishedSlugs: () => request<PublishedSlugs>('/content/slugs'),
     getContentCompliance: (id: number) => request<ComplianceCheck[]>(`/content/${id}/compliance`),
+    getPublishReadiness: (id: number) =>
+      request<PublishReadiness>(`/content/${id}/publish-readiness`),
     saveContentCompliance: (id: number, input: SaveComplianceChecksInput) =>
       request<{ saved: number }>(`/content/${id}/compliance`, { method: 'PUT', body: input }),
     logVisit: (input: CreateVisitInput) =>

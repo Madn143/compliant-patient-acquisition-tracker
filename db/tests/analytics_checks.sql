@@ -1,5 +1,3 @@
-USE PatientAcquisition;
-GO
 SET NOCOUNT ON;
 
 DECLARE @days INT=90;

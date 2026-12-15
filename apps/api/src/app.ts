@@ -19,15 +19,65 @@ import {
   funnelRowSchema,
   idSchema,
   leadSchema,
+  publishReadinessSchema,
   ruleMatrixRowSchema,
   saveComplianceChecksSchema,
   slugSchema,
   timeSeriesRowSchema,
   updateContentSchema,
 } from '@cpat/shared';
-import { executeProcedure, sql, type ProcedureName } from './db';
+import { executeProcedure, isTransientConnectError, sql, type ProcedureName } from './db';
+import {
+  authenticate,
+  authorizePublicWrite,
+  issueAccessToken,
+  requireAdmin,
+  requireViewerOrAdmin,
+  safeCredentialMatch,
+} from './auth';
 
 export const app = express();
+const positiveIntegerEnv = (name: string, fallback: number): number => {
+  const raw = process.env[name];
+  if (raw === undefined) return fallback;
+  const parsed = Number(raw);
+  if (!Number.isSafeInteger(parsed) || parsed < 1) {
+    throw new Error(`${name} must be a positive integer.`);
+  }
+  return parsed;
+};
+const jsonBodyLimit = process.env.JSON_BODY_LIMIT ?? '32kb';
+const jsonBodyLimitMatch = jsonBodyLimit.trim().match(/^(\d+)\s*(b|kb|mb|gb)?$/i);
+const jsonSizeMultipliers: Record<string, number> = { b: 1, kb: 1024, mb: 1024 ** 2, gb: 1024 ** 3 };
+if (!jsonBodyLimitMatch || Number(jsonBodyLimitMatch[1]) < 1) {
+  throw new Error('JSON_BODY_LIMIT must be a positive size string (for example, 32kb).');
+}
+const jsonBodyLimitBytes = Number(jsonBodyLimitMatch[1]) * (jsonSizeMultipliers[jsonBodyLimitMatch[2]?.toLowerCase() ?? 'b'] ?? 1);
+if (!Number.isSafeInteger(jsonBodyLimitBytes)) {
+  throw new Error('JSON_BODY_LIMIT must be a positive size string within the safe integer range.');
+}
+const globalRateLimit = positiveIntegerEnv('RATE_LIMIT_GLOBAL_PER_MIN', 120);
+const demoLoginRateLimitValue = positiveIntegerEnv('RATE_LIMIT_DEMO_LOGIN_PER_MIN', 10);
+const adminLoginRateLimitValue = positiveIntegerEnv('RATE_LIMIT_ADMIN_LOGIN_PER_MIN', 10);
+const publicWriteRateLimit = positiveIntegerEnv('RATE_LIMIT_PUBLIC_WRITE_PER_MIN', 20);
+const publicWriteMaxBytes = positiveIntegerEnv('PUBLIC_WRITE_MAX_BYTES', 4096);
+const trustProxyValue = process.env.TRUST_PROXY ?? '0';
+const trustProxyHops = Number(trustProxyValue);
+if (
+  !/^(?:0|[1-9]\d*|true|false)$/i.test(trustProxyValue) ||
+  (!['true', 'false'].includes(trustProxyValue.toLowerCase()) &&
+    !Number.isSafeInteger(trustProxyHops))
+) {
+  throw new Error('TRUST_PROXY must be a non-negative hop count, true, or false.');
+}
+app.set(
+  'trust proxy',
+  trustProxyValue.toLowerCase() === 'true'
+    ? true
+    : trustProxyValue.toLowerCase() === 'false'
+      ? false
+      : trustProxyHops,
+);
 app.use(helmet());
 const corsOrigins = (
   process.env.CORS_ORIGIN ?? 'http://localhost:3000,http://localhost:8081'
@@ -40,7 +90,11 @@ app.use(
     origin: corsOrigins,
   }),
 );
-app.use(express.json({ limit: '32kb' }));
+const rawBodySizes = new WeakMap<object, number>();
+app.use(express.json({
+  limit: jsonBodyLimit,
+  verify: (req, _res, buffer) => rawBodySizes.set(req, buffer.byteLength),
+}));
 app.use((_req, res, next) => {
   res.setHeader('Cache-Control', 'private, no-store');
   next();
@@ -52,10 +106,70 @@ app.use((req, res, next) => {
   const key = req.ip ?? 'unknown';
   const value = windows.get(key);
   if (!value || now - value.start > 60_000) windows.set(key, { start: now, count: 1 });
-  else if (++value.count > 120)
+    else if (++value.count > globalRateLimit)
     return res.status(429).json({ error: 'Too many requests. Try again shortly.' });
   next();
 });
+
+const demoAuthWindows = new Map<string, { start: number; count: number }>();
+const adminAuthWindows = new Map<string, { start: number; count: number }>();
+const publicWriteWindows = new Map<string, { start: number; count: number }>();
+
+function rateLimit(
+  store: Map<string, { start: number; count: number }>,
+  limit: number,
+  error: string,
+) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const now = Date.now();
+    const key = req.ip ?? 'unknown';
+    const current = store.get(key);
+    if (!current || now - current.start >= 60_000) {
+      store.set(key, { start: now, count: 1 });
+      next();
+      return;
+    }
+    if (current.count >= limit) {
+      res.status(429).json({ error });
+      return;
+    }
+    current.count += 1;
+    next();
+  };
+}
+
+function publicSubmissionLimit(req: Request, res: Response, next: NextFunction): void {
+  authorizePublicWrite(req, res, () => {
+    const auth = res.locals.auth as { role?: string } | undefined;
+    const contentLength = Number(req.get('content-length') ?? 0);
+    if (
+      (rawBodySizes.get(req) ?? 0) > publicWriteMaxBytes ||
+      contentLength > publicWriteMaxBytes
+    ) {
+      res.status(413).json({ error: 'Demo submission is too large.' });
+      return;
+    }
+
+    if (auth?.role === 'admin') {
+      next();
+      return;
+    }
+
+    const now = Date.now();
+    const key = req.ip ?? 'unknown';
+    const current = publicWriteWindows.get(key);
+    if (!current || now - current.start >= 60_000) {
+      publicWriteWindows.set(key, { start: now, count: 1 });
+    } else if (current.count >= publicWriteRateLimit) {
+      res.status(429).json({ error: 'Too many demo submissions. Try again shortly.' });
+      return;
+    } else {
+      current.count += 1;
+    }
+
+    next();
+  });
+}
 
 const asyncRoute =
   (handler: (req: Request, res: Response) => Promise<unknown>) =>
@@ -90,8 +204,54 @@ const analyticsRowsRoute = <T>(procedureName: ProcedureName, rowSchema: ZodType<
 
 app.get('/health', (_req, res) => res.json({ status: 'ok', demoDataOnly: true }));
 
+const demoLoginRateLimit = rateLimit(
+  demoAuthWindows,
+  demoLoginRateLimitValue,
+  'Demo access is temporarily rate-limited. Try again shortly.',
+);
+const adminLoginRateLimit = rateLimit(
+  adminAuthWindows,
+  adminLoginRateLimitValue,
+  'Login is temporarily rate-limited. Try again shortly.',
+);
+
+app.post('/auth/demo', demoLoginRateLimit, (_req, res) => {
+  const token = issueAccessToken('viewer');
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ access_token: token, role: 'viewer', expires_in: 30 * 60 });
+});
+
+app.post(
+  '/auth/login',
+  adminLoginRateLimit,
+  asyncRoute(async (req, res) => {
+    const input = z.object({
+      username: z.string().min(1).max(200),
+      password: z.string().min(1).max(500),
+    }).strict().parse(req.body);
+    const validUsername = safeCredentialMatch(input.username, process.env.ADMIN_USERNAME);
+    const validPassword = safeCredentialMatch(input.password, process.env.ADMIN_PASSWORD);
+    const valid = validUsername && validPassword;
+    if (!valid) {
+      res.status(401).json({ error: 'Invalid username or password.' });
+      return;
+    }
+
+    const token = issueAccessToken('admin', undefined, input.username);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ access_token: token, role: 'admin', expires_in: 8 * 60 * 60 });
+  }),
+);
+
+app.get('/auth/session', authenticate, (_req, res) => {
+  const claims = res.locals.auth as { role: 'admin' | 'viewer'; exp: number };
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ role: claims.role, expires_at: claims.exp });
+});
+
 app.get(
   '/content',
+  requireViewerOrAdmin,
   asyncRoute(async (_req, res) => {
     const result = await executeProcedure('dbo.sp_ListContent');
     res.json(parseResponse(contentListSchema, result.recordset, 'dbo.sp_ListContent'));
@@ -135,6 +295,7 @@ app.get(
 
 app.post(
   '/content',
+  requireAdmin,
   asyncRoute(async (req, res) => {
     const body = createContentSchema.parse(req.body);
     const result = await executeProcedure('dbo.sp_CreateContent', (request) => {
@@ -163,6 +324,7 @@ app.post(
 
 app.put(
   '/content/:id',
+  requireAdmin,
   asyncRoute(async (req, res) => {
     const contentId = idSchema.parse(req.params.id);
     const body = updateContentSchema.parse(req.body);
@@ -194,6 +356,7 @@ app.put(
 
 app.post(
   '/content/:id/publish',
+  requireAdmin,
   asyncRoute(async (req, res) => {
     await executeProcedure('dbo.sp_PublishContent', (request) => {
       request.input('content_id', sql.Int, idSchema.parse(req.params.id));
@@ -204,6 +367,7 @@ app.post(
 
 app.get(
   '/content/:id/compliance',
+  requireViewerOrAdmin,
   asyncRoute(async (req, res) => {
     const result = await executeProcedure('dbo.sp_GetContentCompliance', (request) => {
       request.input('content_id', sql.Int, idSchema.parse(req.params.id));
@@ -214,6 +378,7 @@ app.get(
 
 app.put(
   '/content/:id/compliance',
+  requireAdmin,
   asyncRoute(async (req, res) => {
     const contentId = idSchema.parse(req.params.id);
     const checks = saveComplianceChecksSchema.parse(req.body);
@@ -232,25 +397,49 @@ app.put(
 
 app.post(
   '/visits',
+  publicSubmissionLimit,
   asyncRoute(async (req, res) => {
     const body = createVisitSchema.parse(req.body);
+    const auth = res.locals.auth as { role?: string } | undefined;
     const result = await executeProcedure('dbo.sp_LogVisit', (request) => {
       request.input('content_id', sql.Int, body.content_id);
       request.input('source', sql.NVarChar(80), body.source);
+      request.input('is_public', sql.Bit, auth?.role !== 'admin');
     });
     res.status(201).json(firstRecord(result.recordset, 'dbo.sp_LogVisit'));
   }),
 );
 
+app.get(
+  '/content/:id/publish-readiness',
+  requireViewerOrAdmin,
+  asyncRoute(async (req, res) => {
+    const contentId = idSchema.parse(req.params.id);
+    const result = await executeProcedure('dbo.sp_CheckPublishReadiness', (request) => {
+      request.input('content_id', sql.Int, contentId);
+    });
+    res.json(
+      parseResponse(
+        publishReadinessSchema,
+        result.recordset,
+        'dbo.sp_CheckPublishReadiness',
+      ),
+    );
+  }),
+);
+
 app.post(
   '/leads',
+  publicSubmissionLimit,
   asyncRoute(async (req, res) => {
     const body = createLeadSchema.parse(req.body);
+    const auth = res.locals.auth as { role?: string } | undefined;
     const result = await executeProcedure('dbo.sp_CaptureLead', (request) => {
       request.input('content_id', sql.Int, body.content_id);
       request.input('name', sql.NVarChar(120), body.name);
       request.input('email', sql.NVarChar(254), body.email);
       request.input('consent_given', sql.Bit, body.consent_given);
+      request.input('is_public', sql.Bit, auth?.role !== 'admin');
     });
     res.status(201).json(firstRecord(result.recordset, 'dbo.sp_CaptureLead'));
   }),
@@ -258,6 +447,7 @@ app.post(
 
 app.get(
   '/leads',
+  requireViewerOrAdmin,
   asyncRoute(async (_req, res) => {
     const result = await executeProcedure('dbo.sp_ListLeads');
     res.json(parseResponse(z.array(leadSchema), result.recordset, 'dbo.sp_ListLeads'));
@@ -266,6 +456,7 @@ app.get(
 
 app.post(
   '/bookings',
+  requireAdmin,
   asyncRoute(async (req, res) => {
     const body = createBookingSchema.parse(req.body);
     const result = await executeProcedure('dbo.sp_RecordBooking', (request) => {
@@ -277,6 +468,7 @@ app.post(
 
 app.get(
   '/bookings',
+  requireViewerOrAdmin,
   asyncRoute(async (_req, res) => {
     const result = await executeProcedure('dbo.sp_ListBookings');
     res.json(parseResponse(z.array(bookingSchema), result.recordset, 'dbo.sp_ListBookings'));
@@ -285,6 +477,7 @@ app.get(
 
 app.get(
   '/analytics/funnel',
+  requireViewerOrAdmin,
   asyncRoute(async (_req, res) => {
     const result = await executeProcedure('dbo.sp_GetContentFunnel');
     res.json(parseResponse(z.array(funnelRowSchema), result.recordset, 'dbo.sp_GetContentFunnel'));
@@ -293,6 +486,7 @@ app.get(
 
 app.get(
   '/analytics/kpis',
+  requireViewerOrAdmin,
   asyncRoute(async (req, res) => {
     const days = analyticsDaysSchema.parse(req.query.days);
     const result = await executeProcedure('dbo.sp_GetDashboardKpis', (request) => {
@@ -308,21 +502,25 @@ app.get(
   }),
 );
 
-app.get('/analytics/timeseries', analyticsRowsRoute('dbo.sp_GetTimeSeries', timeSeriesRowSchema));
+app.get('/analytics/timeseries', requireViewerOrAdmin, analyticsRowsRoute('dbo.sp_GetTimeSeries', timeSeriesRowSchema));
 app.get(
   '/analytics/channels',
+  requireViewerOrAdmin,
   analyticsRowsRoute('dbo.sp_GetChannelPerformance', channelPerformanceRowSchema),
 );
 app.get(
   '/analytics/scorecard',
+  requireViewerOrAdmin,
   analyticsRowsRoute('dbo.sp_GetContentScorecard', contentScorecardRowSchema),
 );
 app.get(
   '/analytics/rule-matrix',
+  requireViewerOrAdmin,
   analyticsRowsRoute('dbo.sp_GetRuleMatrix', ruleMatrixRowSchema),
 );
 app.get(
   '/analytics/audit-summary',
+  requireViewerOrAdmin,
   asyncRoute(async (req, res) => {
     const days = analyticsDaysSchema.parse(req.query.days);
     const result = await executeProcedure('dbo.sp_GetAuditSummary', (request) => {
@@ -343,6 +541,7 @@ app.get(
 
 app.get(
   '/audit',
+  requireViewerOrAdmin,
   asyncRoute(async (_req, res) => {
     const result = await executeProcedure('dbo.sp_GetAuditLog', (request) => {
       request.input('limit', sql.Int, 500);
@@ -358,10 +557,21 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     return res.status(400).json({ error: 'Invalid input' });
   }
 
+  if (isTransientConnectError(err)) {
+    console.warn('SQL database is waking; request can be retried.');
+    res.setHeader('Retry-After', '15');
+    return res.status(503).json({ error: 'database_waking' });
+  }
+
   const errorNumber =
     typeof err === 'object' && err !== null && 'number' in err && typeof err.number === 'number'
       ? err.number
       : undefined;
+
+  if (errorNumber === 51020) {
+    console.error('Daily public demo submission limit reached.', err);
+    return res.status(429).json({ error: 'The daily demo submission limit has been reached.' });
+  }
 
   if (errorNumber !== undefined && errorNumber >= 51000 && errorNumber < 52000) {
     console.error('Database rule rejected API request', err);

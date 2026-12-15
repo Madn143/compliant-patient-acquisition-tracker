@@ -2,7 +2,7 @@
 
 Cross-platform prototype for tracking demo content funnels and consent-aware lead capture. **Demo data only.** No real patient data belongs in this app.
 
-All shell snippets in this README use **bash**. If you use fish, run `bash` first, then execute the snippets.
+All shell snippets in this README use **fish** syntax.
 
 ## Run locally
 
@@ -15,6 +15,11 @@ npm run dev:api
 ```
 
 Set `CORS_ORIGIN=http://localhost:3000,http://localhost:8081` for local web and native development.
+Configure `JWT_SECRET` to a random secret of at least 32 bytes and set `ADMIN_USERNAME` and
+`ADMIN_PASSWORD` for admin access. Production rejects missing/example credentials and does not
+fall back to the development signing secret. Development uses an ephemeral process secret when it
+is omitted, which invalidates sessions on restart. Set `TRUST_PROXY=1` only when the API receives
+requests through one trusted proxy hop.
 
 ### Next.js web
 
@@ -25,8 +30,9 @@ cp apps/web/.env.example apps/web/.env.local
 npm run dev -w @cpat/web
 ```
 
-The web app is available at `http://localhost:3000`. Set `NEXT_PUBLIC_API_URL` to the API URL, normally `http://localhost:4000`.
-Set `NEXT_PUBLIC_SITE_URL` to the public site origin; it defaults to `http://localhost:3000`.
+The web app is available at `http://localhost:3000`. Set `API_URL` to the API URL, normally
+`http://localhost:4000`, and `SITE_URL` to the public site origin. These are server runtime
+settings; they are not needed during the web build.
 
 ### Mobile
 
@@ -49,10 +55,6 @@ npm run test:e2e -w @cpat/web
 
 The web end-to-end suite starts its own fictional API fixture and Next.js development server. Install the matching Playwright browser once with `npx playwright install chromium`.
 
-### Lighthouse (free local run)
-
-Start the web app and API as described above, then open a public page in Chrome or Chromium. Open Developer Tools, choose **Lighthouse**, select **Performance**, **Accessibility**, **Best Practices**, and **SEO**, then generate a mobile report (and repeat for desktop if useful). Aim for 90+ in each category; results vary with local hardware and API availability, and scores are targets rather than guarantees. No Lighthouse service or paid account is required.
-
 Phase 1 sets up SQL Server Developer edition, which is free for development and testing. Requirements: Docker Engine/Desktop with Compose v2. Copy the example environment file and set a strong local-only password:
 
 ```sh
@@ -61,40 +63,39 @@ cp .env.example .env
 docker compose up -d sqlserver
 ```
 
-Apply all four database scripts in numeric order. The SQL Server 2022 image includes `sqlcmd`:
+Apply the local-only database creation script first, then the four schema/data scripts in numeric
+order. The scripts after `00_create_database.sql` do not select a database, so pass
+`-d PatientAcquisition` to each `sqlcmd` command. The SQL Server 2022 image includes `sqlcmd`.
+List the scripts explicitly; fish does not support bash-style `[1-9]` glob ranges:
 
 ```sh
-set -a; . ./.env; set +a
-docker compose exec -T sqlserver /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -b -i /dev/stdin < db/01_schema.sql
-docker compose exec -T sqlserver /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -b -i /dev/stdin < db/02_procedures.sql
-docker compose exec -T sqlserver /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -b -i /dev/stdin < db/03_views_functions_triggers.sql
-docker compose exec -T sqlserver /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -b -i /dev/stdin < db/04_seed.sql
+set -gx MSSQL_SA_PASSWORD (grep '^MSSQL_SA_PASSWORD=' .env | cut -d= -f2-)
+docker compose exec -T sqlserver /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -b -i /dev/stdin < db/00_create_database.sql
+docker compose exec -T sqlserver /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -b -d PatientAcquisition -i /dev/stdin < db/01_schema.sql
+docker compose exec -T sqlserver /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -b -d PatientAcquisition -i /dev/stdin < db/02_procedures.sql
+docker compose exec -T sqlserver /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -b -d PatientAcquisition -i /dev/stdin < db/03_views_functions_triggers.sql
+docker compose exec -T sqlserver /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -b -d PatientAcquisition -i /dev/stdin < db/04_seed.sql
 ```
 
 Verify the six tables and demo record counts:
 
 ```sh
-set -a; . ./.env; set +a
+set -gx MSSQL_SA_PASSWORD (grep '^MSSQL_SA_PASSWORD=' .env | cut -d= -f2-)
 docker compose exec sqlserver /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -d PatientAcquisition -Q "SELECT COUNT(*) AS dbo_tables FROM sys.tables WHERE schema_id = SCHEMA_ID(N'dbo'); SELECT (SELECT COUNT(*) FROM dbo.Content) AS content_items, (SELECT COUNT(*) FROM dbo.Leads) AS leads, (SELECT COUNT(*) FROM dbo.Visitors) AS visits, (SELECT COUNT(*) FROM dbo.Bookings) AS bookings, (SELECT COUNT(*) FROM dbo.ComplianceChecks) AS compliance_checks, (SELECT COUNT(DISTINCT rule) FROM dbo.ComplianceChecks) AS compliance_rules;"
 ```
 
-The seed contains fictional records only: 10 content items, 50 leads, 120 visits, bookings, and eight compliance rules. To stop SQL Server while retaining its data, run `docker compose down`. To remove the local database volume as well, run `docker compose down -v`.
+The seed inserts 14 fictional content items (10 articles, two webinars, and two posts), 231 leads, and 1,402 or 1,405 visits across 90 days depending on the seed date's weekdays. It also creates bookings and eight compliance rules. To stop SQL Server while retaining its data, run `docker compose down`. To remove the local database volume as well, run `docker compose down -v`.
 
-## Deployment options
+## Deployment
 
-These are optional free-tier paths; verify current limits, eligibility, regional availability, and possible overage charges before deploying because free plans change. Never put real patient information in this prototype.
-
-### API and SQL Server
-
-1. Create an API Web Service on Render from this repository using Docker, with repository root as the build context and `apps/api/Dockerfile` as the Dockerfile path. Set `PORT=4000`, `DB_SERVER`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME=PatientAcquisition`, `DB_ENCRYPT=true`, and `CORS_ORIGIN` to your deployed web origin. The free Render service may sleep while idle, causing a cold start. Render lists current free web-service limits in its [free deployment documentation](https://render.com/docs/free).
-2. For SQL Server, a possible new-account option is Amazon RDS SQL Server Express under the AWS Free Plan, where currently eligible accounts may receive free usage. AWS currently limits the relevant RDS free-plan engine list to SQL Server Express and qualifying micro instance classes; confirm the terms in the [AWS RDS Free Tier page](https://aws.amazon.com/rds/free/) before creating resources. Choose SQL Server Express, create the `PatientAcquisition` database, then run the numbered scripts with a SQL Server client. Set the database security group to permit access from the API host's documented egress addresses and restrict the source as tightly as the platform allows. This network setup may not be practical on every free Render configuration; use a free host/network combination that can securely reach the database, or keep both services local. A payment method or charges for storage, backups, traffic, or resources outside the free allowance may apply.
-3. Configure the Render environment variables from the database endpoint and Render URL. Do not expose SQL Server broadly to the public internet. Apply scripts in order and use a restricted database login for the API rather than `sa` for any shared deployment.
-
-If the RDS free plan or Render-to-RDS networking is unavailable, Azure SQL Database's free tier is a hosted SQL Server-compatible fallback with recurring monthly limits. Create the database and confirm the current allowance in the [Azure SQL free tier documentation](https://learn.microsoft.com/azure/azure-sql/database/free-tier). Connect a SQL client directly to that database and run each script in order after removing the `CREATE DATABASE`/`USE PatientAcquisition` statements (Azure SQL Database selects the database at connection time). Keep the API's `DB_ENCRYPT=true` and set `DB_SERVER` to the Azure SQL host. Configure the firewall to permit the API host's outbound addresses. Select the free allowance's auto-pause-at-limit behavior where available and monitor usage so the fallback stays within its free quota.
+For the API and web containers, free Azure SQL Database offer, restricted database access, and
+Azure Container Apps setup, see [docs/DEPLOY_AZURE.md](docs/DEPLOY_AZURE.md). Verify current
+eligibility, allowances, and billing terms before creating cloud resources; never use real patient
+information in this prototype.
 
 ### Web and mobile
 
-- Web: build [apps/web](apps/web) with `npm run build -w @cpat/web` and deploy the Next.js application to a compatible free host. Set `NEXT_PUBLIC_API_URL` in the build environment.
+- Web: build [apps/web](apps/web) with `npm run build -w @cpat/web`. Set `API_URL` and `SITE_URL` in the runtime environment, not the build environment.
 - Mobile: install Expo Go free on iOS or Android, run `npm run dev:app`, and scan the QR code on the same network. Set `EXPO_PUBLIC_API_URL` for the API. Native app store distribution is outside this prototype's scope.
 
 ## Screenshots
@@ -116,7 +117,8 @@ Screenshots can be added here after running the app:
 - Local development uses the SQL Server `sa` login for simplicity. Production must use a restricted account and managed secrets.
 - Consent is required for every stored lead. The database CHECK constraint enforces this even if a caller bypasses the API.
 - Compliance checklist rule names are seeded as defaults; content can only be published after checks exist and all pass.
-- A content list is exposed to support booking/lead workflows; the prototype currently does not implement authentication or roles.
+- Admin routes require configured credentials; demo access is read-only. Content lists support
+  booking and lead workflows. All sample visitors and leads remain fictional.
 - Sample visitors and leads are aggregate attribution records. Do not use the name/email fields for actual people.
 
 ## Limitations

@@ -7,7 +7,7 @@ import { PublicContentCard } from '../../components/public-content-card';
 import { DemoLoginButton } from '../../components/demo-login-button';
 import { getPublishedContent, absoluteUrl, SITE_NAME } from '../../lib/public-content';
 import { publicPageMetadata } from '../../lib/page-metadata';
-import { ApiWakingError } from '../../lib/server-api';
+import { ApiUnavailableError, ApiWakingError } from '../../lib/server-api';
 import { DatabaseWakingState } from '../../components/database-waking-state';
 
 const description =
@@ -35,6 +35,7 @@ export default async function Home() {
     content = await getPublishedContent();
   } catch (error) {
     if (error instanceof ApiWakingError) return <DatabaseWakingState />;
+    if (error instanceof ApiUnavailableError) return <DatabaseWakingState apiUnavailable />;
     throw error;
   }
   const featured = content.filter((item) => item.type === 'Article').slice(0, 3);

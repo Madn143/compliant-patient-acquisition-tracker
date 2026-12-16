@@ -2,7 +2,7 @@ import type { MetadataRoute } from 'next';
 import type { Content } from '@cpat/shared';
 import { connection } from 'next/server';
 import { absoluteUrl, getPublishedContent } from '../lib/public-content';
-import { ApiWakingError } from '../lib/server-api';
+import { ApiUnavailableError, ApiWakingError } from '../lib/server-api';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   await connection();
@@ -10,7 +10,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   try {
     content = await getPublishedContent();
   } catch (error) {
-    if (!(error instanceof ApiWakingError)) throw error;
+    if (!(error instanceof ApiWakingError) && !(error instanceof ApiUnavailableError)) throw error;
     content = [];
   }
   const staticPages = ['/', '/content', '/about', '/privacy'].map((path) => ({

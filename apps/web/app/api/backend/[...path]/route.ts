@@ -1,8 +1,9 @@
 import { cookies } from 'next/headers';
 import { accessTokenCookie } from '../../../../lib/auth-cookie';
+import { getApiBaseUrl } from '../../../../lib/api-base-url';
 import { isRateLimited, readBodyWithinLimit } from '../../../../lib/request-limits';
 
-const apiBaseUrl = process.env.API_URL ?? 'http://localhost:4000';
+const apiBaseUrl = getApiBaseUrl();
 const allowedPath =
   /^(?:content(?:\/slugs|\/slug\/[a-z0-9-]+|\/\d+(?:\/(?:publish|compliance|publish-readiness))?)?|leads|bookings|audit|visits|analytics\/(?:kpis|timeseries|channels|scorecard|rule-matrix|audit-summary|funnel))$/;
 

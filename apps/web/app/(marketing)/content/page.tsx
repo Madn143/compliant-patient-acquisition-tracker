@@ -5,7 +5,7 @@ import { CONTENT_TYPES, type ContentType } from '@cpat/shared';
 import { PublicContentCard } from '../../../components/public-content-card';
 import { getPublishedContent } from '../../../lib/public-content';
 import { publicPageMetadata } from '../../../lib/page-metadata';
-import { ApiWakingError } from '../../../lib/server-api';
+import { ApiUnavailableError, ApiWakingError } from '../../../lib/server-api';
 import { DatabaseWakingState } from '../../../components/database-waking-state';
 
 const pageSize = 6;
@@ -16,7 +16,9 @@ export async function generateMetadata(): Promise<Metadata> {
     await getPublishedContent();
     return publicPageMetadata('Health education library', 'Search fictional general health education articles, webinars, and posts.', '/content');
   } catch (error) {
-    if (error instanceof ApiWakingError) return { robots: { index: false, follow: false } };
+    if (error instanceof ApiWakingError || error instanceof ApiUnavailableError) {
+      return { robots: { index: false, follow: false } };
+    }
     throw error;
   }
 }
@@ -54,6 +56,7 @@ export default async function PublicContentPage({
     content = await getPublishedContent();
   } catch (error) {
     if (error instanceof ApiWakingError) return <DatabaseWakingState />;
+    if (error instanceof ApiUnavailableError) return <DatabaseWakingState apiUnavailable />;
     throw error;
   }
   const query = firstValue(params.q).trim().slice(0, 100);

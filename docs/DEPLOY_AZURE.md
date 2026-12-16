@@ -72,9 +72,10 @@ be supplied as build arguments.
 
 ## 3. Create a Container Apps environment
 
-1. Create an Azure Container Apps environment in a supported region with public network
-   reachability (not an internal-only environment). Use the Consumption workload profile/plan. The
-   apps' individual ingress settings below control which app is reachable publicly.
+1. Create a **Standard (workload profiles)** Azure Container Apps environment in a supported region
+   with public network reachability (not an internal-only environment). Use the Consumption
+   workload profile/plan; do not select Express. The apps' individual ingress settings below
+   control which app is reachable publicly.
 2. Avoid dedicated workload profiles or optional paid monitoring resources for this free-tier
    prototype. Review the current billing page and configure budget/usage alerts where available.
 3. Keep the API and web apps in the same environment. Azure Container Apps supports internal
@@ -124,7 +125,9 @@ environment with:
   ingress.
 - Health probe path: `/manifest.webmanifest`.
 - `NODE_ENV=production`, `PORT=3000`.
-- `API_URL=http://<api-app-name>` (for example `http://cpat-api`), the API's internal address.
+- `API_URL=https://<api-app-name>.internal.<environment-domain>`, the API's internal FQDN. Set
+  the value shown for the API app in Container Apps; the web and API apps must be in the same
+  environment. Production does not infer an API URL.
 - `SITE_URL=https://<web-app-origin>`, the final public HTTPS origin used for metadata base,
   canonical URLs, sitemap, robots, and social metadata.
 

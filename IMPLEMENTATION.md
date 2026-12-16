@@ -248,7 +248,7 @@ server runtime variables, not build arguments and not `NEXT_PUBLIC_*` values.
 
 | Variable | Use | Handling |
 | --- | --- | --- |
-| `API_URL` | Internal API base URL used by the web server. | Plain |
+| `API_URL` | Internal API base URL used by the web server. Defaults to `http://localhost:4000` in development and must be set explicitly in production. | Plain |
 | `SITE_URL` | Public site origin for metadata base, canonical links, sitemap, robots, and social metadata. | Plain |
 | `NODE_ENV`, `PORT` | Node runtime and listening port (default `3000`). | Plain |
 

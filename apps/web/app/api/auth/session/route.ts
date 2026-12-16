@@ -1,7 +1,8 @@
 import { cookies } from 'next/headers';
 import { accessTokenCookie } from '../../../../lib/auth-cookie';
+import { getApiBaseUrl } from '../../../../lib/api-base-url';
 
-const apiBaseUrl = process.env.API_URL ?? 'http://localhost:4000';
+const apiBaseUrl = getApiBaseUrl();
 
 export async function GET() {
   const token = (await cookies()).get(accessTokenCookie)?.value;

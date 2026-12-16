@@ -1,8 +1,9 @@
 import { cookies } from 'next/headers';
 import { accessTokenCookie } from '../../../../lib/auth-cookie';
+import { getApiBaseUrl } from '../../../../lib/api-base-url';
 import { readBodyWithinLimit } from '../../../../lib/request-limits';
 
-const apiBaseUrl = process.env.API_URL ?? 'http://localhost:4000';
+const apiBaseUrl = getApiBaseUrl();
 
 export async function POST(request: Request) {
   let payload: unknown;

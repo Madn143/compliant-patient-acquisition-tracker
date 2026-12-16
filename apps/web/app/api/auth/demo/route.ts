@@ -1,8 +1,9 @@
 import { cookies } from 'next/headers';
 import { accessTokenCookie, accessTokenMaxAge } from '../../../../lib/auth-cookie';
+import { getApiBaseUrl } from '../../../../lib/api-base-url';
 import { isRateLimited } from '../../../../lib/request-limits';
 
-const apiBaseUrl = process.env.API_URL ?? 'http://localhost:4000';
+const apiBaseUrl = getApiBaseUrl();
 
 export async function POST(request: Request) {
   if (isRateLimited(request, 'demo-login', 10)) {

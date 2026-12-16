@@ -1,6 +1,6 @@
 import { createClient } from '@cpat/api-client';
+import { getApiBaseUrl } from './api-base-url';
 
-const getApiBaseUrl = () => process.env.API_URL ?? 'http://localhost:4000';
 const publicContentTag = 'published-content';
 
 const timeoutSetting = process.env.WEB_API_TIMEOUT_MS ?? '15000';
@@ -13,6 +13,13 @@ export class ApiWakingError extends Error {
   constructor() {
     super('The demo database is waking up.');
     this.name = 'ApiWakingError';
+  }
+}
+
+export class ApiUnavailableError extends Error {
+  constructor() {
+    super('The demo API is unavailable.');
+    this.name = 'ApiUnavailableError';
   }
 }
 
@@ -36,11 +43,12 @@ export function createServerFetch(
     fetcher(input, cacheInit(cache, next))
       .then((response) => {
         if (response.status === 503) throw new ApiWakingError();
+        if (response.status >= 500) throw new ApiUnavailableError();
         return response;
       })
       .catch((error: unknown) => {
-        if (error instanceof ApiWakingError) throw error;
-        throw new ApiWakingError();
+        if (error instanceof ApiWakingError || error instanceof ApiUnavailableError) throw error;
+        throw new ApiUnavailableError();
       });
 
   if ((init?.method ?? 'GET').toUpperCase() !== 'GET') return cached('no-store');

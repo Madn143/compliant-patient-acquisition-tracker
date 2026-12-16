@@ -10,7 +10,7 @@ import { VisitLogger } from '../../../../components/visit-logger';
 import { Badge } from '../../../../components/ui';
 import type { Content } from '@cpat/shared';
 import { DatabaseWakingState } from '../../../../components/database-waking-state';
-import { ApiWakingError } from '../../../../lib/server-api';
+import { ApiUnavailableError, ApiWakingError } from '../../../../lib/server-api';
 import {
   absoluteUrl,
   getPublishedContent,
@@ -35,7 +35,9 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   try {
     content = await getPublishedContentBySlug(slug);
   } catch (error) {
-    if (error instanceof ApiWakingError) return { robots: { index: false, follow: false } };
+    if (error instanceof ApiWakingError || error instanceof ApiUnavailableError) {
+      return { robots: { index: false, follow: false } };
+    }
     throw error;
   }
   if (!content) notFound();
@@ -76,6 +78,7 @@ export default async function PublicContentDetail({ params }: PageProps) {
     .slice(0, 3);
   } catch (error) {
     if (error instanceof ApiWakingError) return <DatabaseWakingState />;
+    if (error instanceof ApiUnavailableError) return <DatabaseWakingState apiUnavailable />;
     throw error;
   }
   const articleUrl = absoluteUrl(`/content/${content.slug}`);

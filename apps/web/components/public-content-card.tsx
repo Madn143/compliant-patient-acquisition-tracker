@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { Content } from '@cpat/shared';
 import { Badge, Card, CardContent, CardHeader, CardTitle } from './ui';
 
-export function PublicContentCard({ content }: { content: Content }) {
+export function PublicContentCard({ content, linkEnabled = true }: { content: Content; linkEnabled?: boolean }) {
   return (
     <Card className="flex h-full flex-col">
       <CardHeader>
@@ -11,9 +11,13 @@ export function PublicContentCard({ content }: { content: Content }) {
           <Badge variant="outline">{content.type}</Badge>
         </div>
         <CardTitle className="mt-3">
-          <Link className="text-foreground no-underline hover:text-primary" href={`/content/${content.slug}`}>
-            {content.title}
-          </Link>
+          {linkEnabled ? (
+            <Link className="text-foreground no-underline hover:text-primary" href={`/content/${content.slug}`}>
+              {content.title}
+            </Link>
+          ) : (
+            <span>{content.title}</span>
+          )}
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-1 flex-col">

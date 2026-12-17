@@ -42,12 +42,33 @@ export function createServerFetch(
   const cached = (cache: RequestCache, next?: RequestInit['next']): Promise<Response> =>
     fetcher(input, cacheInit(cache, next))
       .then((response) => {
+        if (!response.ok) {
+          console.warn('Web API request returned an error', {
+            path: pathname,
+            status: response.status,
+          });
+        }
+        // The published-slugs route is required by the public content pages. A 404 here means
+        // the configured endpoint isn't serving the expected API, rather than an empty result.
+        if (response.status === 404 && pathname.endsWith('/content/slugs')) {
+          throw new ApiUnavailableError();
+        }
         if (response.status === 503) throw new ApiWakingError();
         if (response.status >= 500) throw new ApiUnavailableError();
         return response;
       })
       .catch((error: unknown) => {
         if (error instanceof ApiWakingError || error instanceof ApiUnavailableError) throw error;
+        const cause = error instanceof Error && 'cause' in error ? error.cause : undefined;
+        const causeRecord = typeof cause === 'object' && cause !== null
+          ? cause as { code?: unknown; name?: unknown }
+          : undefined;
+        console.error('Web API request failed before receiving a response', {
+          path: pathname,
+          errorName: error instanceof Error ? error.name : 'UnknownError',
+          causeName: typeof causeRecord?.name === 'string' ? causeRecord.name : undefined,
+          causeCode: typeof causeRecord?.code === 'string' ? causeRecord.code : undefined,
+        });
         throw new ApiUnavailableError();
       });
 

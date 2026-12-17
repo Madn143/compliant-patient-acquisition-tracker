@@ -3,10 +3,10 @@ import type { Metadata } from 'next';
 import { connection } from 'next/server';
 import { CONTENT_TYPES, type ContentType } from '@cpat/shared';
 import { PublicContentCard } from '../../../components/public-content-card';
-import { getPublishedContent } from '../../../lib/public-content';
+import { getPublishedContent, getPublicContentForDisplay } from '../../../lib/public-content';
 import { publicPageMetadata } from '../../../lib/page-metadata';
 import { ApiUnavailableError, ApiWakingError } from '../../../lib/server-api';
-import { DatabaseWakingState } from '../../../components/database-waking-state';
+import { OfflineDemoNotice } from '../../../components/offline-demo-notice';
 
 const pageSize = 6;
 
@@ -51,14 +51,7 @@ export default async function PublicContentPage({
 }) {
   await connection();
   const params = await searchParams;
-  let content;
-  try {
-    content = await getPublishedContent();
-  } catch (error) {
-    if (error instanceof ApiWakingError) return <DatabaseWakingState />;
-    if (error instanceof ApiUnavailableError) return <DatabaseWakingState apiUnavailable />;
-    throw error;
-  }
+  const { content, isOfflinePreview } = await getPublicContentForDisplay();
   const query = firstValue(params.q).trim().slice(0, 100);
   const category = firstValue(params.category);
   const requestedType = firstValue(params.type);
@@ -89,6 +82,7 @@ export default async function PublicContentPage({
 
   return (
     <div>
+      {isOfflinePreview ? <OfflineDemoNotice /> : null}
       <header className="max-w-3xl">
         <p className="text-sm font-bold uppercase tracking-wider text-primary">Education library</p>
         <h1 className="mt-2 font-display text-4xl font-bold tracking-tight">Explore the topics</h1>
@@ -212,7 +206,9 @@ export default async function PublicContentPage({
 
       {visible.length > 0 ? (
         <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {visible.map((item) => <PublicContentCard content={item} key={item.id} />)}
+          {visible.map((item) => (
+            <PublicContentCard content={item} key={item.id} linkEnabled={!isOfflinePreview} />
+          ))}
         </div>
       ) : (
         <p className="mt-5 rounded-xl border bg-card p-6 text-muted-foreground">

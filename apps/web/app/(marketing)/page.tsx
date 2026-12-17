@@ -5,10 +5,9 @@ import { ArrowRight, BookOpenCheck, HeartHandshake, ShieldCheck } from 'lucide-r
 import { JsonLd } from '../../components/json-ld';
 import { PublicContentCard } from '../../components/public-content-card';
 import { DemoLoginButton } from '../../components/demo-login-button';
-import { getPublishedContent, absoluteUrl, SITE_NAME } from '../../lib/public-content';
+import { getPublicContentForDisplay, absoluteUrl, SITE_NAME } from '../../lib/public-content';
 import { publicPageMetadata } from '../../lib/page-metadata';
-import { ApiUnavailableError, ApiWakingError } from '../../lib/server-api';
-import { DatabaseWakingState } from '../../components/database-waking-state';
+import { OfflineDemoNotice } from '../../components/offline-demo-notice';
 
 const description =
   'Browse fictional, general health education and see how a prototype demonstrates consent-aware content journeys.';
@@ -30,14 +29,7 @@ const categoryDescriptions = [
 
 export default async function Home() {
   await connection();
-  let content;
-  try {
-    content = await getPublishedContent();
-  } catch (error) {
-    if (error instanceof ApiWakingError) return <DatabaseWakingState />;
-    if (error instanceof ApiUnavailableError) return <DatabaseWakingState apiUnavailable />;
-    throw error;
-  }
+  const { content, isOfflinePreview } = await getPublicContentForDisplay();
   const featured = content.filter((item) => item.type === 'Article').slice(0, 3);
 
   return (
@@ -52,6 +44,7 @@ export default async function Home() {
             'A software prototype demonstrating fictional general health education and consent-aware content journeys.',
         }}
       />
+      {isOfflinePreview ? <OfflineDemoNotice /> : null}
       <section className="relative overflow-hidden rounded-3xl border bg-gradient-to-br from-accent via-card to-secondary p-7 shadow-card sm:p-12 lg:p-16">
         <div className="max-w-3xl">
           <p className="mb-4 inline-flex rounded-full border bg-card/80 px-3 py-1 text-sm font-semibold text-primary">
@@ -78,7 +71,7 @@ export default async function Home() {
             >
               How the demo works
             </Link>
-            <DemoLoginButton />
+            {isOfflinePreview ? null : <DemoLoginButton />}
           </div>
         </div>
       </section>
@@ -131,7 +124,9 @@ export default async function Home() {
         </div>
         {featured.length > 0 ? (
           <div className="mt-6 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-            {featured.map((item) => <PublicContentCard content={item} key={item.id} />)}
+            {featured.map((item) => (
+              <PublicContentCard content={item} key={item.id} linkEnabled={!isOfflinePreview} />
+            ))}
           </div>
         ) : (
           <p className="mt-6 rounded-xl border bg-card p-5 text-muted-foreground">

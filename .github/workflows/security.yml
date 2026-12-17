@@ -50,4 +50,6 @@ jobs:
         run: npm run build -w @cpat/api
 
       - name: Build web
+        env:
+          API_URL: http://127.0.0.1:4000
         run: npm run build -w @cpat/web

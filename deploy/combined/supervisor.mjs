@@ -116,16 +116,16 @@ async function run() {
 
   const api = startChild(
     'API',
-    '/app/apps/api/dist/index.js',
+    '/app/web/api/dist/index.js',
     buildChildEnv('api'),
-    '/app/apps/api',
+    '/app/web/api',
   );
 
   if (await waitForApiHealth(api)) console.log('API health check passed.');
   else if (!stopping) console.warn('API health check timed out; starting web anyway.');
   if (stopping) return;
 
-  startChild('Web', '/opt/web/apps/web/server.js', buildChildEnv('web'), '/opt/web');
+  startChild('Web', '/opt/web/web/next/server.js', buildChildEnv('web'), '/opt/web');
 }
 
 if (process.argv[1] && process.argv[1].endsWith('/supervisor.mjs')) void run();

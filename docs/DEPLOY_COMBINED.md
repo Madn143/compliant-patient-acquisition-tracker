@@ -1,118 +1,111 @@
-# Combined web and API deployment (prepared, not executed)
+# Combined web/API deployment
 
-This image runs Next.js on port `3000` and Express on `127.0.0.1:4000` in one container. The web
-child talks to the API over loopback. The API alone receives SQL and authentication secrets. All
-records remain synthetic and the database remains Azure SQL Server.
+The production image packages Next.js from `web/next` and the Express TypeScript API from
+`web/api`. Next.js serves port `3000`; Express binds only to `127.0.0.1:4000` inside the same
+container. Azure SQL remains a separate database resource, with schema and synthetic seed scripts
+under `db/`.
 
-## Important environment limitation
+This runbook updates the existing Express environment's `cpat-web` app. It does not create Azure
+resources, change ingress/firewall rules, or expose the API. Express supports rolling replacement
+but not revision traffic splitting, so the web app restarts during the image update. Keep
+`cpat-api` until the combined app is verified; then delete only `cpat-api`. Never delete the SQL
+server or database as part of this rollout.
 
-The existing Container Apps environment is Express. Express currently uses single-revision
-deployment and does not support revision traffic splitting. The staged rollout below requires a
-Standard/workload-profiles environment. Do not run these commands against the existing Express
-environment. A Standard migration, its URL changes, secret re-entry, downtime, and possible cost
-require a separate decision. The old API app and SQL database remain untouched in this plan.
+## Before deployment
 
-Azure Container Apps free grants do not guarantee zero cost. Check the subscription balance,
-Container Apps usage, SQL usage, and any network/registry charges immediately before rollout.
-This plan temporarily runs both the old web revision and a new revision at `0.5` vCPU and `1.0` GiB;
-confirm the resulting cost is acceptable first.
+1. Review Cost Management. Express and Azure SQL usage can exceed free grants; zero cost is not
+   guaranteed. Keep the web app's current CPU/memory allocation during the initial update. If the
+   combined processes exceed memory, stop and review cost before resizing.
+2. The combined image must be pullable by Azure. For a public GHCR package, verify anonymous
+   manifest access. Making the image package public does not make the API endpoint public. If the
+   package remains private, configure GHCR pull credentials for `cpat-web` instead.
+3. Add these secret names to `cpat-web` in **Azure Portal → cpat-web → Identity → Secrets**:
+   `db-password`, `jwt-secret`, and `admin-password`. Re-enter the same values used by `cpat-api`
+   from your own secure source. Do not print them or put them in source control. The app's secrets
+   are separate; `cpat-web` currently has none until this step is completed.
 
-## Snapshot and billing review
+The combined workflow builds on pushes to `main` that change `web/api/**`, `web/next/**`, shared
+packages, or its Dockerfile. Deploy the immutable digest from the successful `Combined image`
+workflow run, not `latest`.
 
-Use fish. Set the resource names locally; these placeholders are not secret values:
+## Capture rollback values
 
-```fish
-set -l RG <resource-group>
-set -l WEB <web-app-name>
-set -l API <api-app-name>
-set -l ENVIRONMENT <container-apps-environment>
-
-az containerapp env show -g $RG -n $ENVIRONMENT --query '{name:name,location:location,mode:properties.environmentMode}' -o yaml
-az containerapp show -g $RG -n $WEB --query '{image:properties.template.containers[0].image,cpu:properties.template.containers[0].resources.cpu,memory:properties.template.containers[0].resources.memory,ingress:properties.configuration.ingress.fqdn,envNames:properties.template.containers[0].env[].name,secretRefs:properties.template.containers[0].env[?secretRef!=null].secretRef}' -o yaml
-az containerapp show -g $RG -n $API --query '{image:properties.template.containers[0].image,cpu:properties.template.containers[0].resources.cpu,memory:properties.template.containers[0].resources.memory,ingress:properties.configuration.ingress.fqdn,envNames:properties.template.containers[0].env[].name,secretRefs:properties.template.containers[0].env[?secretRef!=null].secretRef}' -o yaml
-az containerapp secret list -g $RG -n $WEB --query '[].name' -o table
-az containerapp secret list -g $RG -n $API --query '[].name' -o table
-az containerapp revision list -g $RG -n $WEB --query '[].{name:name,active:properties.active,health:properties.healthState,replicas:properties.replicas}' -o table
-```
-
-The queries intentionally show environment-variable and secret **names/references only**. Review
-the current Azure pricing and Cost Analysis in the portal and verify the remaining student credit
-and monthly grants. Stop if the temporary overlap or continuing usage could violate the zero-cost
-budget.
-
-## Build and stage a revision
-
-After reviewing the Standard migration separately, use its web app and resource group names below.
-The combined workflow publishes a commit-SHA tag and `latest` to GHCR. Deploy the immutable digest
-from the successful workflow, not a mutable tag.
+Use fish. These values are nonsecret and should be kept until verification finishes:
 
 ```fish
-set -l RG <resource-group>
-set -l WEB <web-app-name>
-set -l OLD_REVISION <current-web-revision>
-set -l IMAGE ghcr.io/<owner>/cpat-combined@sha256:<workflow-image-digest>
-
-# Keep the old revision at 100% before creating the new revision.
-az containerapp revision set-mode -g $RG -n $WEB --mode multiple
-az containerapp ingress traffic set -g $RG -n $WEB --revision-weight "$OLD_REVISION=100"
-
-# These secret names belong to the combined container app. Read values without echoing them.
-read -s -P 'Azure SQL API-user password: ' DB_PASSWORD
-read -s -P 'JWT signing secret: ' JWT_SECRET
-read -s -P 'Administrator password: ' ADMIN_PASSWORD
-az containerapp secret set -g $RG -n $WEB --secrets db-password="$DB_PASSWORD" jwt-secret="$JWT_SECRET" admin-password="$ADMIN_PASSWORD"
-set -e DB_PASSWORD JWT_SECRET ADMIN_PASSWORD
-
-# ADMIN_USERNAME is a plain environment setting; do not put its value in source control.
-az containerapp update -g $RG -n $WEB --image $IMAGE --cpu 0.5 --memory 1.0Gi --min-replicas 0 --max-replicas 1 --revision-suffix combined --set-env-vars NODE_ENV=production WEB_PORT=3000 API_URL=http://127.0.0.1:4000 SITE_URL=https://<web-origin> WEB_API_TIMEOUT_MS=25000 DB_SERVER=<azure-sql-host> DB_PORT=1433 DB_USER=cpat_api DB_PASSWORD=secretref:db-password DB_NAME=<database-name> DB_ENCRYPT=true DB_CONNECTION_TIMEOUT_MS=15000 DB_RETRY_BUDGET_MS=75000 JWT_SECRET=secretref:jwt-secret ADMIN_USERNAME=<admin-username> ADMIN_PASSWORD=secretref:admin-password TRUST_PROXY=1 CORS_ORIGIN=https://<web-origin>
+set -l RG cpat-rg
+set -l WEB cpat-web
+set -l API cpat-api
+set -l OLD_IMAGE (az containerapp show -g $RG -n $WEB --query 'properties.template.containers[0].image' -o tsv)
+set -l OLD_API_URL (az containerapp show -g $RG -n $WEB --query "properties.template.containers[0].env[?name=='API_URL'].value | [0]" -o tsv)
+set -l WEB_FQDN (az containerapp show -g $RG -n $WEB --query 'properties.configuration.ingress.fqdn' -o tsv)
+set -l WEB_URL "https://$WEB_FQDN"
 ```
 
-Do not add build arguments or image `ENV` entries for secrets. The supervisor passes only its
-whitelisted API variables to Express; the Next.js child receives no `DB_*`, `JWT_SECRET`, or
-`ADMIN_*` variable. The container's health check uses `/healthz` and never calls the API or SQL.
-
-After the revision is healthy, inspect its revision name and FQDN without moving traffic:
+Copy only the listed nonsecret settings from the existing API app. This query excludes the secret
+variables and displays no secret values:
 
 ```fish
-az containerapp revision list -g $RG -n $WEB --query '[].{name:name,active:properties.active,health:properties.healthState,replicas:properties.replicas}' -o table
-set -l NEW_REVISION <new-combined-revision>
-az containerapp revision show -g $RG -n $WEB --revision $NEW_REVISION --query '{fqdn:properties.fqdn,health:properties.healthState}' -o yaml
-set -l REV_URL https://<revision-fqdn>
-
-# Print status codes, and counts for expected content markers; do not dump full responses.
-for path in /healthz /content /content/seasonal-flu-prevention /sitemap.xml /robots.txt
-    echo $path
-    curl -sS --max-time 30 -o /dev/null -w 'HTTP %{http_code}\n' "$REV_URL$path"
-end
-curl -sS --max-time 30 "$REV_URL/content" | grep -oF 'Seasonal flu: prevention and when to see a doctor' | wc -l
-curl -sS --max-time 30 "$REV_URL/sitemap.xml" | grep -oF '/content/seasonal-flu-prevention' | wc -l
-curl -sS --max-time 30 "$REV_URL/robots.txt" | grep -cF 'Disallow: /admin'
+az containerapp show -g $RG -n $API --query "properties.template.containers[0].env[?name=='DB_SERVER' || name=='DB_PORT' || name=='DB_USER' || name=='DB_NAME' || name=='DB_ENCRYPT' || name=='DB_CONNECTION_TIMEOUT_MS' || name=='DB_RETRY_BUDGET_MS' || name=='ADMIN_USERNAME'].{name:name,value:value}" -o table
 ```
 
-Test the revision-specific FQDN before shifting traffic: `/healthz`, public content, the sample
-article, sitemap, and robots must return 200 and each marker count must be at least one. `/healthz`
-must return 200 without SQL. Confirm the API `/health` and `/content/slugs` inside the container
-using its logs/console; `/content/slugs` must return at least 11 slugs. Auth, write-authorization,
-and offline-preview checks must also pass. Never enter real patient information. If a check fails,
-keep the old revision at 100% and stop.
+## Update the existing web app
 
-## Traffic shift and rollback
-
-Only after verification, shift traffic in stages and monitor the browser, logs, API SQL connection,
-and cost usage:
+Set `IMAGE` to the successful workflow's immutable GHCR digest and fill the nonsecret values from
+the query above. The command leaves `cpat-web` ingress and resource sizing unchanged. The
+supervisor passes database and auth settings only to Express; the Next.js process receives none of
+those secrets and calls Express over loopback.
 
 ```fish
-az containerapp ingress traffic set -g $RG -n $WEB --revision-weight "$OLD_REVISION=90" "$NEW_REVISION=10"
-az containerapp ingress traffic set -g $RG -n $WEB --revision-weight "$OLD_REVISION=0" "$NEW_REVISION=100"
+set -l IMAGE 'ghcr.io/madn143/cpat-combined@sha256:<workflow-digest>'
+set -l DB_SERVER '<current DB_SERVER value>'
+set -l DB_PORT '1433'
+set -l DB_USER '<current DB_USER value>'
+set -l DB_NAME '<current DB_NAME value>'
+set -l DB_ENCRYPT 'true'
+set -l DB_CONNECTION_TIMEOUT_MS '15000'
+set -l DB_RETRY_BUDGET_MS '75000'
+set -l ADMIN_USERNAME '<current ADMIN_USERNAME value>'
+
+az containerapp update -g $RG -n $WEB --image $IMAGE --set-env-vars \
+  NODE_ENV=production WEB_PORT=3000 API_URL=http://127.0.0.1:4000 \
+  SITE_URL=$WEB_URL WEB_API_TIMEOUT_MS=25000 \
+  DB_SERVER=$DB_SERVER DB_PORT=$DB_PORT DB_USER=$DB_USER \
+  DB_PASSWORD=secretref:db-password DB_NAME=$DB_NAME DB_ENCRYPT=$DB_ENCRYPT \
+  DB_CONNECTION_TIMEOUT_MS=$DB_CONNECTION_TIMEOUT_MS DB_RETRY_BUDGET_MS=$DB_RETRY_BUDGET_MS \
+  JWT_SECRET=secretref:jwt-secret ADMIN_USERNAME=$ADMIN_USERNAME \
+  ADMIN_PASSWORD=secretref:admin-password TRUST_PROXY=1 CORS_ORIGIN=$WEB_URL
 ```
 
-Rollback by returning traffic to the previous web revision. Leave the existing standalone API app
-and Azure SQL database unchanged:
+## Verify before cleanup
+
+The health check does not query SQL. A paused serverless database may take time to resume on the
+first content request. Verify the web BFF can fetch actual demo rows before deleting `cpat-api`:
 
 ```fish
-az containerapp ingress traffic set -g $RG -n $WEB --revision-weight "$OLD_REVISION=100" "$NEW_REVISION=0"
+set -l BASE "https://$WEB_FQDN"
+curl -sS -o /dev/null -w 'healthz HTTP %{http_code}\n' "$BASE/healthz"
+curl -fsS "$BASE/api/backend/content/slugs" | jq 'length'
+curl -sS -o /dev/null -w 'content HTTP %{http_code}\n' "$BASE/content"
+curl -sS -o /dev/null -w 'demo login HTTP %{http_code}\n' \
+  -X POST "$BASE/api/auth/demo" -H 'content-type: application/json' --data '{}'
 ```
 
-Keep the old revision available throughout the rollback window. Remove old revisions only after
-the new revision is stable, costs have been reviewed, and cleanup is approved. Do not delete the
-API app, SQL server, or database as part of this rollout.
+Require HTTP 200 for health, content, and demo login, plus a nonzero slug count. Confirm the
+content page displays synthetic demo content. If any check fails, do not delete `cpat-api`.
+
+## Rollback and cleanup
+
+If verification fails, restore the saved values in the same fish session. This returns to the
+previous web image and its previous API URL; it does not imply API data is working:
+
+```fish
+az containerapp update -g $RG -n $WEB --image $OLD_IMAGE --set-env-vars API_URL=$OLD_API_URL
+```
+
+After successful verification, the user-authorized cleanup is to delete only the old API Container
+App. Keep the web app and Azure SQL resources:
+
+```fish
+az containerapp delete -g $RG -n $API --yes
+```

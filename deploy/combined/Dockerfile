@@ -2,14 +2,14 @@ FROM node:22-alpine AS api-build
 WORKDIR /app
 
 COPY package.json package-lock.json ./
-COPY apps/api/package.json apps/api/package.json
-COPY apps/web/package.json apps/web/package.json
+COPY web/api/package.json web/api/package.json
+COPY web/next/package.json web/next/package.json
 COPY apps/mobile/package.json apps/mobile/package.json
 COPY packages/shared/package.json packages/shared/package.json
 COPY packages/api-client/package.json packages/api-client/package.json
 RUN npm ci --workspace=@cpat/api --workspace=@cpat/shared
 
-COPY apps/api apps/api
+COPY web/api web/api
 COPY packages/shared packages/shared
 RUN npm run build -w @cpat/shared && npm run build -w @cpat/api
 
@@ -17,18 +17,18 @@ FROM node:22-alpine AS web-build
 WORKDIR /app
 
 COPY package.json package-lock.json ./
-COPY apps/api/package.json apps/api/package.json
-COPY apps/web/package.json apps/web/package.json
+COPY web/api/package.json web/api/package.json
+COPY web/next/package.json web/next/package.json
 COPY apps/mobile/package.json apps/mobile/package.json
 COPY packages/shared/package.json packages/shared/package.json
 COPY packages/api-client/package.json packages/api-client/package.json
 RUN npm ci --workspace=@cpat/web --workspace=@cpat/shared --workspace=@cpat/api-client
 
-COPY apps/web apps/web
+COPY web/next web/next
 COPY packages/shared packages/shared
 COPY packages/api-client packages/api-client
 ENV NEXT_TELEMETRY_DISABLED=1 \
-    PATH=/app/apps/web/node_modules/.bin:/app/node_modules/.bin:$PATH
+    PATH=/app/web/next/node_modules/.bin:/app/node_modules/.bin:$PATH
 ENV API_URL=http://127.0.0.1:4000
 RUN npm run build:packages && npm run build -w @cpat/web
 
@@ -38,17 +38,17 @@ ENV NODE_ENV=production \
 WORKDIR /app
 
 COPY package.json package-lock.json ./
-COPY apps/api/package.json apps/api/package.json
-COPY apps/web/package.json apps/web/package.json
+COPY web/api/package.json web/api/package.json
+COPY web/next/package.json web/next/package.json
 COPY apps/mobile/package.json apps/mobile/package.json
 COPY packages/shared/package.json packages/shared/package.json
 COPY packages/api-client/package.json packages/api-client/package.json
 RUN npm ci --omit=dev --workspace=@cpat/api --workspace=@cpat/shared
 
-COPY --from=api-build --chown=node:node /app/apps/api/dist ./apps/api/dist
+COPY --from=api-build --chown=node:node /app/web/api/dist ./web/api/dist
 COPY --from=api-build --chown=node:node /app/packages/shared/dist ./packages/shared/dist
-COPY --from=web-build --chown=node:node /app/apps/web/.next/standalone /opt/web
-COPY --from=web-build --chown=node:node /app/apps/web/.next/static /opt/web/apps/web/.next/static
+COPY --from=web-build --chown=node:node /app/web/next/.next/standalone /opt/web
+COPY --from=web-build --chown=node:node /app/web/next/.next/static /opt/web/web/next/.next/static
 COPY --chown=node:node deploy/combined/supervisor.mjs ./deploy/combined/supervisor.mjs
 
 USER node

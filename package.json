@@ -2,8 +2,8 @@
   "name": "compliant-patient-acquisition-tracker",
   "private": true,
   "workspaces": [
-    "apps/api",
-    "apps/web",
+    "web/api",
+    "web/next",
     "apps/mobile",
     "packages/shared",
     "packages/api-client"

@@ -3,6 +3,23 @@
 ```text
 .
 ├── apps/
+│   └── mobile/
+│       ├── app/
+│       │   ├── content/
+│       │   ├── _layout.tsx
+│       │   ├── audit.tsx
+│       │   ├── bookings.tsx
+│       │   ├── index.tsx
+│       │   └── lead.tsx
+│       ├── src/
+│       │   ├── client.ts
+│       │   └── ui.tsx
+│       ├── app.json
+│       ├── babel.config.js
+│       ├── .env.example
+│       ├── package.json
+│       └── tsconfig.json
+├── web/
 │   ├── api/
 │   │   ├── src/
 │   │   │   ├── app.test.ts
@@ -13,41 +30,10 @@
 │   │   ├── jest.config.cjs
 │   │   ├── package.json
 │   │   └── tsconfig.json
-│   ├── mobile/
-│   │   ├── app/
-│   │   │   ├── content/
-│   │   │   │   ├── [id].tsx
-│   │   │   │   └── index.tsx
-│   │   │   ├── _layout.tsx
-│   │   │   ├── audit.tsx
-│   │   │   ├── bookings.tsx
-│   │   │   ├── index.tsx
-│   │   │   └── lead.tsx
-│   │   ├── src/
-│   │   │   ├── client.ts
-│   │   │   └── ui.tsx
-│   │   ├── app.json
-│   │   ├── babel.config.js
-│   │   ├── .env.example
-│   │   ├── package.json
-│   │   └── tsconfig.json
-│   └── web/
+│   └── next/
 │       ├── app/
-│       │   ├── admin/
-│       │   │   ├── audit/page.tsx
-│       │   │   ├── bookings/page.tsx
-│       │   │   ├── compliance/[id]/page.tsx
-│       │   │   ├── content/page.tsx
-│       │   │   ├── leads/page.tsx
-│       │   │   ├── layout.tsx
-│       │   │   └── page.tsx
-│       │   ├── content/
-│       │   │   ├── [id]/page.tsx
-│       │   │   └── page.tsx
-│       │   ├── globals.css
-│       │   ├── layout.tsx
-│       │   └── page.tsx
-│       ├── lib/api.ts
+│       ├── components/
+│       ├── lib/
 │       ├── .env.example
 │       ├── next-env.d.ts
 │       ├── package.json
@@ -83,12 +69,12 @@
 
 ## What goes where
 
-- `apps/api` — Express and TypeScript API; database operations are made through SQL Server stored procedures.
+- `web/api` — Express and TypeScript API; database operations are made through Azure SQL Server stored procedures.
+- `web/next` — Next.js App Router application for public published-content pages and admin pages. The combined deployment packages this app and `web/api` into one Azure Container App image; Express listens on container loopback and is not exposed through ingress.
 - `apps/mobile` — Native-only Expo application for iOS and Android. `src/client.ts` creates the shared API client using the Expo public API URL; request methods come from `@cpat/api-client`.
-- `apps/web` — Next.js App Router application for public published-content pages and no-login admin pages.
 - `packages/shared` — Shared TypeScript types, Zod schemas, constants, and package builds used across the applications.
 - `packages/api-client` — Typed plain-`fetch` API client created with `createClient(baseUrl)` and shared workspace contracts.
-- `db` — SQL Server schema, procedures, views/functions/triggers, and fictional seed data. Apply scripts in numeric order.
+- `db` — Azure SQL Server schema, procedures, views/functions/triggers, and synthetic seed data. The SQL database remains a separate Azure resource. Apply scripts in numeric order.
 - Root configuration — npm workspaces, Docker Compose, lint/format settings, and project documentation.
 
 Local `.env` files, `node_modules`, and generated build output (`dist`, `.next`, `.expo`) are omitted from this tree. Package builds generate their `dist` output. `.env.local` is ignored as well.

@@ -70,8 +70,8 @@ The main operational references are [README.md](./README.md) for local setup and
 
 The repository is an npm-workspaces monorepo:
 
-- `apps/api`: Node.js, Express, TypeScript, `mssql`, and Zod.
-- `apps/web`: Next.js App Router, React, TypeScript, Tailwind CSS, Radix UI primitives, and the
+- `web/api`: Node.js, Express, TypeScript, `mssql`, and Zod.
+- `web/next`: Next.js App Router, React, TypeScript, Tailwind CSS, Radix UI primitives, and the
   approved chart, table, form, theme, and toast libraries.
 - `apps/mobile`: Expo Router, React Native, and TypeScript for native iOS/Android.
 - `packages/shared`: types and runtime Zod contracts shared across applications.
@@ -148,8 +148,8 @@ plus bookings and eight compliance rules.
 
 ## 6. API behavior
 
-The API starts from `apps/api/src/index.ts`; Express middleware, routes, validation, authorization,
-and response handling are in `apps/api/src/app.ts`.
+The API starts from `web/api/src/index.ts`; Express middleware, routes, validation, authorization,
+and response handling are in `web/api/src/app.ts`.
 
 ### Route groups
 
@@ -280,8 +280,8 @@ dependency folders, tests, and end-to-end files from build context.
 Build from the repository root:
 
 ```sh
-docker build -f apps/api/Dockerfile -t cpat-api .
-docker build -f apps/web/Dockerfile -t cpat-web .
+docker build -f web/api/Dockerfile -t cpat-api .
+docker build -f web/next/Dockerfile -t cpat-web .
 ```
 
 ### Image publishing

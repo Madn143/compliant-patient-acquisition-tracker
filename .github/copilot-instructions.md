@@ -14,7 +14,7 @@ A prototype that helps healthcare startups see which trust-based content (doctor
 
 ## Structure
 
-/apps/api, /apps/web, /apps/mobile
+/web/api, /web/next, /apps/mobile
 /packages/shared (types + zod schemas), /packages/api-client
 /db (01_schema.sql, 02_procedures.sql, 03_views_functions_triggers.sql, 04_seed.sql)
 Web and mobile never import from each other, only from /packages.
@@ -45,7 +45,7 @@ Business rules live in SQL Server, not only in the API:
 
 Week 1: db, api, shared packages, web. Mobile is OUT OF SCOPE until I say so.
 
-## Approved frontend stack (apps/web only; anything else needs my approval)
+## Approved frontend stack (web/next only; anything else needs my approval)
 - Styling: Tailwind CSS + shadcn/ui (Radix primitives), lucide-react icons, next-themes (light/dark), sonner (toasts), clsx + tailwind-merge
 - Data fetching: Next.js server components with fetch cache tags + revalidateTag for first load; TanStack Query (@tanstack/react-query) for client interactions, caching, prefetch/hydration and optimistic updates
 - Tables: @tanstack/react-table

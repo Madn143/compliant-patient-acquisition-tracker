@@ -26,7 +26,7 @@ requests through one trusted proxy hop.
 Copy the web environment example and start the App Router application:
 
 ```sh
-cp apps/web/.env.example apps/web/.env.local
+cp web/next/.env.example web/next/.env.local
 npm run dev -w @cpat/web
 ```
 
@@ -88,14 +88,14 @@ The seed inserts 14 fictional content items (10 articles, two webinars, and two 
 
 ## Deployment
 
-For the API and web containers, free Azure SQL Database offer, restricted database access, and
-Azure Container Apps setup, see [docs/DEPLOY_AZURE.md](docs/DEPLOY_AZURE.md). Verify current
-eligibility, allowances, and billing terms before creating cloud resources; never use real patient
-information in this prototype.
+Production uses one combined Next.js/Express Azure Container App and a separate Azure SQL
+database. See [docs/DEPLOY_COMBINED.md](docs/DEPLOY_COMBINED.md) for the rollout and
+[docs/DEPLOY_AZURE.md](docs/DEPLOY_AZURE.md) for the database and cost constraints. Review current
+allowances before deployment; never use real patient information in this prototype.
 
 ### Web and mobile
 
-- Web: build [apps/web](apps/web) with `npm run build -w @cpat/web`. Set `API_URL` and `SITE_URL` in the runtime environment, not the build environment.
+- Web: build [web/next](web/next) with `npm run build -w @cpat/web`. Set `API_URL` and `SITE_URL` in the runtime environment, not the build environment.
 - Mobile: install Expo Go free on iOS or Android, run `npm run dev:app`, and scan the QR code on the same network. Set `EXPO_PUBLIC_API_URL` for the API. Native app store distribution is outside this prototype's scope.
 
 ## Screenshots
@@ -112,7 +112,7 @@ Screenshots can be added here after running the app:
 
 - **Phase A:** `packages/shared` now contains domain types, Zod schemas, and constants. `packages/api-client` provides typed `fetch` functions through `createClient(baseUrl)`. The API imports shared contracts and the mobile app uses the API client workspace package.
 - **Phase B:** The mobile workspace is native-only. Expo web configuration, web scripts/dependencies, and `apps/mobile/Dockerfile` were removed.
-- **Phase C:** [apps/web](apps/web) uses Next.js App Router and TypeScript. Public pages list and render only published content with metadata. Admin pages cover the funnel dashboard, content create/edit, compliance/publish controls, bookings, lead capture with unchecked required consent, and audit rows. Tailwind CSS and shared UI primitives provide the interface.
+- **Phase C:** [web/next](web/next) uses Next.js App Router and TypeScript. Public pages list and render only published content with metadata. Admin pages cover the funnel dashboard, content create/edit, compliance/publish controls, bookings, lead capture with unchecked required consent, and audit rows. Tailwind CSS and shared UI primitives provide the interface.
 
 - Local development uses the SQL Server `sa` login for simplicity. Production must use a restricted account and managed secrets.
 - Consent is required for every stored lead. The database CHECK constraint enforces this even if a caller bypasses the API.

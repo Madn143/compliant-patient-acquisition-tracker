@@ -29,7 +29,7 @@ The current working tree contains uncommitted changes. No Git commit was created
 
 ### API authentication and authorization
 
-- Added `apps/api/src/auth.ts`.
+- Added `web/api/src/auth.ts`.
 - Added HMAC-SHA256 signed access tokens.
 - Added viewer and admin roles.
 - Added development fallback signing secret and production `JWT_SECRET` validation.
@@ -50,7 +50,7 @@ The current working tree contains uncommitted changes. No Git commit was created
 
 ### API application
 
-- Updated `apps/api/src/app.ts`.
+- Updated `web/api/src/app.ts`.
 - Added Zod validation for API request inputs and database response schemas.
 - Added routes for content, leads, bookings, compliance checks, visits, analytics, and audit data.
 - Added parameterized stored-procedure execution only.
@@ -110,7 +110,7 @@ deployment guide.
 
 ### Tests
 
-- Expanded API unit tests in `apps/api/src/app.test.ts`.
+- Expanded API unit tests in `web/api/src/app.test.ts`.
 - Expanded public-page Playwright coverage.
 - Expanded admin-page Playwright coverage.
 - Updated the Playwright mock API fixture.
@@ -125,41 +125,41 @@ deployment guide.
 
 ### API
 
-- `apps/api/src/app.test.ts`
-- `apps/api/src/app.ts`
-- `apps/api/src/auth.ts`
-- `apps/api/src/db.ts`
+- `web/api/src/app.test.ts`
+- `web/api/src/app.ts`
+- `web/api/src/auth.ts`
+- `web/api/src/db.ts`
 
 ### Web application
 
-- `apps/web/app/(marketing)/layout.tsx`
-- `apps/web/app/(marketing)/page.tsx`
-- `apps/web/app/(marketing)/login/page.tsx`
-- `apps/web/app/admin/bookings/page.tsx`
-- `apps/web/app/admin/compliance/[id]/page.tsx`
-- `apps/web/app/admin/content/page.tsx`
-- `apps/web/app/admin/leads/page.tsx`
-- `apps/web/app/admin/page.tsx`
-- `apps/web/app/api/auth/demo/route.ts`
-- `apps/web/app/api/auth/login/route.ts`
-- `apps/web/app/api/auth/logout/route.ts`
-- `apps/web/app/api/auth/session/route.ts`
-- `apps/web/app/api/backend/[...path]/route.ts`
-- `apps/web/app/api/visits/route.ts`
-- `apps/web/components/admin-shell.tsx`
-- `apps/web/components/auth-provider.tsx`
-- `apps/web/components/demo-login-button.tsx`
-- `apps/web/components/lead-form.tsx`
-- `apps/web/components/login-form.tsx`
-- `apps/web/components/providers.tsx`
-- `apps/web/components/write-access-hint.tsx`
-- `apps/web/e2e/admin-pages.spec.ts`
-- `apps/web/e2e/mock-api.mjs`
-- `apps/web/e2e/public-pages.spec.ts`
-- `apps/web/lib/api.ts`
-- `apps/web/lib/auth-cookie.ts`
-- `apps/web/lib/request-limits.ts`
-- `apps/web/lib/server-api.ts`
+- `web/next/app/(marketing)/layout.tsx`
+- `web/next/app/(marketing)/page.tsx`
+- `web/next/app/(marketing)/login/page.tsx`
+- `web/next/app/admin/bookings/page.tsx`
+- `web/next/app/admin/compliance/[id]/page.tsx`
+- `web/next/app/admin/content/page.tsx`
+- `web/next/app/admin/leads/page.tsx`
+- `web/next/app/admin/page.tsx`
+- `web/next/app/api/auth/demo/route.ts`
+- `web/next/app/api/auth/login/route.ts`
+- `web/next/app/api/auth/logout/route.ts`
+- `web/next/app/api/auth/session/route.ts`
+- `web/next/app/api/backend/[...path]/route.ts`
+- `web/next/app/api/visits/route.ts`
+- `web/next/components/admin-shell.tsx`
+- `web/next/components/auth-provider.tsx`
+- `web/next/components/demo-login-button.tsx`
+- `web/next/components/lead-form.tsx`
+- `web/next/components/login-form.tsx`
+- `web/next/components/providers.tsx`
+- `web/next/components/write-access-hint.tsx`
+- `web/next/e2e/admin-pages.spec.ts`
+- `web/next/e2e/mock-api.mjs`
+- `web/next/e2e/public-pages.spec.ts`
+- `web/next/lib/api.ts`
+- `web/next/lib/auth-cookie.ts`
+- `web/next/lib/request-limits.ts`
+- `web/next/lib/server-api.ts`
 
 ### Database
 

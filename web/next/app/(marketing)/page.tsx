@@ -1,7 +1,13 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { connection } from 'next/server';
-import { ArrowRight, BookOpenCheck, HeartHandshake, ShieldCheck } from 'lucide-react';
+import {
+  ArrowRight,
+  BookOpenCheck,
+  ClipboardCheck,
+  HeartHandshake,
+  ShieldCheck,
+} from 'lucide-react';
 import { JsonLd } from '../../components/json-ld';
 import { PublicContentCard } from '../../components/public-content-card';
 import { DemoLoginButton } from '../../components/demo-login-button';
@@ -45,34 +51,113 @@ export default async function Home() {
         }}
       />
       {isOfflinePreview ? <OfflineDemoNotice /> : null}
-      <section className="relative overflow-hidden rounded-3xl border bg-gradient-to-br from-accent via-card to-secondary p-7 shadow-card sm:p-12 lg:p-16">
-        <div className="max-w-3xl">
-          <p className="mb-4 inline-flex rounded-full border bg-card/80 px-3 py-1 text-sm font-semibold text-primary">
-            General education · Fictional demo data
-          </p>
-          <h1 className="font-display text-4xl font-bold leading-tight tracking-tight sm:text-5xl lg:text-6xl">
-            Helpful health education, with trust built in.
-          </h1>
-          <p className="mt-5 max-w-2xl text-lg leading-8 text-muted-foreground">
-            Explore plain-language educational content and a prototype that makes consent and
-            review steps visible. This site is not a healthcare service and does not provide
-            medical advice.
-          </p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <Link
-              className="inline-flex min-h-11 items-center gap-2 rounded-md bg-primary px-5 font-semibold text-primary-foreground no-underline hover:opacity-90"
-              href="/content"
-            >
-              Explore education <ArrowRight aria-hidden="true" size={18} />
-            </Link>
-            <Link
-              className="inline-flex min-h-11 items-center rounded-md border bg-card px-5 font-semibold text-foreground no-underline hover:bg-muted"
-              href="/about"
-            >
-              How the demo works
-            </Link>
-            {isOfflinePreview ? null : <DemoLoginButton />}
+      <section className="relative isolate overflow-hidden rounded-3xl border bg-gradient-to-br from-accent via-card to-secondary shadow-card">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-24 -top-28 size-80 rounded-full bg-primary/10 blur-3xl"
+        />
+        <div className="relative grid gap-10 p-7 sm:p-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(19rem,0.8fr)] lg:items-center lg:gap-12 lg:p-14">
+          <div className="max-w-3xl">
+            <p className="mb-4 inline-flex items-center gap-2 rounded-full border bg-card/80 px-3 py-1 text-sm font-semibold text-primary">
+              <span aria-hidden="true" className="size-2 rounded-full bg-success" />
+              General education · Fictional demo data
+            </p>
+            <h1 className="font-display text-4xl font-bold leading-tight tracking-tight sm:text-5xl lg:text-6xl">
+              Helpful health education, with trust built in.
+            </h1>
+            <p className="mt-5 max-w-2xl text-lg leading-8 text-muted-foreground">
+              See how useful education can lead to an optional, consent-aware follow-up journey.
+              Every person and record in this prototype is fictional; this is not a healthcare
+              service and it does not provide medical advice.
+            </p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Link
+                className="inline-flex min-h-11 items-center gap-2 rounded-md bg-primary px-5 font-semibold text-primary-foreground no-underline transition hover:opacity-90"
+                href="/content"
+              >
+                Explore education <ArrowRight aria-hidden="true" size={18} />
+              </Link>
+              <Link
+                className="inline-flex min-h-11 items-center rounded-md border bg-card px-5 font-semibold text-foreground no-underline transition hover:bg-muted"
+                href="/about"
+              >
+                How the demo works
+              </Link>
+              {isOfflinePreview ? null : <DemoLoginButton />}
+            </div>
           </div>
+
+          <figure
+            aria-labelledby="journey-title"
+            className="rounded-3xl border bg-card/85 p-5 shadow-card backdrop-blur sm:p-6"
+          >
+            <figcaption className="flex items-center justify-between gap-3 border-b pb-4">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-[0.16em] text-primary">
+                  Prototype walkthrough
+                </p>
+                <h2 className="mt-1 font-display text-xl font-bold" id="journey-title">
+                  A clearer journey
+                </h2>
+              </div>
+              <span className="rounded-full bg-success/10 px-3 py-1 text-xs font-bold text-success">
+                Demo only
+              </span>
+            </figcaption>
+
+            <ol className="relative mt-5 space-y-3 before:absolute before:bottom-8 before:left-[1.15rem] before:top-8 before:w-px before:bg-gradient-to-b before:from-primary/50 before:via-primary/30 before:to-transparent">
+              <li className="relative flex gap-4 rounded-2xl border bg-background/75 p-4">
+                <span className="z-10 flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent text-primary">
+                  <BookOpenCheck aria-hidden="true" size={19} />
+                </span>
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                    Step 01
+                  </p>
+                  <h3 className="mt-0.5 font-semibold">Explore education</h3>
+                  <p className="mt-1 text-sm leading-6 text-muted-foreground">
+                    Read fictional guides and see their review details.
+                  </p>
+                </div>
+              </li>
+              <li className="relative flex gap-4 rounded-2xl border bg-background/75 p-4">
+                <span className="z-10 flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent text-primary">
+                  <HeartHandshake aria-hidden="true" size={19} />
+                </span>
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                    Step 02
+                  </p>
+                  <h3 className="mt-0.5 font-semibold">Choose freely</h3>
+                  <p className="mt-1 text-sm leading-6 text-muted-foreground">
+                    Consent is clear, optional, and never preselected.
+                  </p>
+                </div>
+              </li>
+              <li className="relative flex gap-4 rounded-2xl border bg-background/75 p-4">
+                <span className="z-10 flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent text-primary">
+                  <ClipboardCheck aria-hidden="true" size={19} />
+                </span>
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                    Step 03
+                  </p>
+                  <h3 className="mt-0.5 font-semibold">Review the demo record</h3>
+                  <p className="mt-1 text-sm leading-6 text-muted-foreground">
+                    Follow how a fictional inquiry moves through the prototype.
+                  </p>
+                </div>
+              </li>
+            </ol>
+
+            <div className="mt-4 flex gap-3 rounded-2xl bg-primary/5 p-4 text-sm leading-6">
+              <ShieldCheck aria-hidden="true" className="mt-0.5 shrink-0 text-primary" size={19} />
+              <p className="text-muted-foreground">
+                <span className="font-semibold text-foreground">A visible boundary:</span> sample
+                records only. Never enter real patient or health information.
+              </p>
+            </div>
+          </figure>
         </div>
       </section>
 
